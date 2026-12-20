@@ -395,7 +395,6 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
   const auto editor_focused = UseState(false);
   const auto mount = UseState(std::shared_ptr<EditorPluginMount>{});
   const auto document_load_revision = UseState(std::uint64_t{0});
-  const auto plugin_key_revision = UseState(std::uint64_t{0});
   const bool plugin_available = plugins && plugins->ready.Get() &&
       plugins->package_work.Get() != FilePlugins::PackageWork::Changing &&
       plugins->package_work.Get() != FilePlugins::PackageWork::Installing;
@@ -416,10 +415,8 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
   Lifecycle([=] {
     if (editor_focused.Get() && options.active && options.available && !showing_find) {
       editor_service->focused_editor_key = [=](const KeyEvent& event) {
-        if (!mount.Get()) return false;
-        const bool handled = mount.Get()->HandleKey(event);
-        plugin_key_revision = plugin_key_revision.Get() + 1;
-        return handled;
+        const auto instance = mount.Get();
+        return instance && instance->HandleKey(event);
       };
       return std::function<void()>([editor_service] { editor_service->focused_editor_key = {}; });
     }
@@ -437,7 +434,6 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
   editor_options.settings.text_input_enabled = !mount.Get() || mount.Get()->TextInputEnabled();
   if (const auto& extension = mount.Get()) editor_options.settings.caret_shape = extension->CaretShape();
-  (void)plugin_key_revision.Get();
 #endif
   editor_options.theme = ce::EditorTheme::FromThemeSpec(theme);
   const bool desktop = UseApplication().SupportsMultipleWindows();
@@ -545,9 +541,7 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
             if (event.type == KeyEventType::Down && (event.modifiers.control || event.modifiers.meta) &&
                 options.command_shortcut && !editor.IsComposing() && options.command_shortcut(event)) return true;
 
-            const bool handled = instance->HandleKey(event);
-            plugin_key_revision = plugin_key_revision.Get() + 1;
-            return handled;
+            return instance->HandleKey(event);
           }
           return false;
         })

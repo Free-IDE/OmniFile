@@ -983,9 +983,45 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
   if (tools) {
     const auto activity = ui.Find(UiSelector::Key("status-omnifile.lsp:activity"));
     Wait(ui, [&] { return activity.Exists(); }, "Attach the optional editor tools");
-    activity.Tap();
     Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Show the clangd diagnostic");
-    replace("int main(){ return 0; }");
+    // The server starts on attach. Keep typing while the first popup is open.
+    const std::string prefix = "struct Point { int distance; }; int f(Point p) { return p";
+    replace(prefix);
+    auto expected = prefix;
+    const auto type = [&](char c) {
+      expected += c;
+      Check(SendText(ui, TextInputCommandKind::CommitText, std::string(1, c)) == TextInputResultCode::Ok,
+            "Accept keyboard input with language tools active");
+      Check(editor.One().value == expected, "Apply each character before the completion reply");
+    };
+    const auto suggested = [&] {
+      const auto rows = ui.FindSemantics(UiSemanticSelector::Role(SemanticRole::ListItem)).All();
+      return std::any_of(rows.begin(), rows.end(), [](const auto& row) {
+        return row.label.ends_with("distance") && row.value == "int";
+      });
+    };
+    const auto input = ui.ActiveTextInput();
+    Check(input.has_value(), "Start the editor input session");
+    for (char c : std::string_view("xyzXYZ")) type(c);
+    Check(SendText(ui, TextInputCommandKind::UpdateComposition, "x") == TextInputResultCode::Ok,
+          "Accept preedit while automatic completion is pending");
+    type('y');
+    replace(prefix);
+    expected = prefix;
+    type('.');
+    Wait(ui, suggested, "Show automatic member completion after a pause");
+    const auto popup_input = ui.ActiveTextInput();
+    Check(popup_input && popup_input->session_id == input->session_id,
+          "Keep the input session while showing the completion popup");
+    type('d');
+    Wait(ui, [&] { return !suggested(); }, "Dismiss the old suggestion on the next edit");
+    type('i');
+    type('s');
+    Wait(ui, suggested, "Refresh member completion after continuous input");
+    ui.PressKey(Key::Tab);
+    Wait(ui, [&] { return editor.One().value == prefix + ".distance"; }, "Complete just the typed prefix");
+    expected = prefix + ".distance";
+    for (char c : std::string_view("; }")) type(c);
     Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 0")).Exists(); }, "Sync unsaved edits");
     done = false;
     plugins->package_work = folio::FilePlugins::PackageWork::Changing;
@@ -996,7 +1032,7 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
       done = true;
     });
     Wait(ui, [&] { return done && !activity.Exists(); }, "Disable editor tools while running");
-    Check(error.empty() && editor.One().value == "int main(){ return 0; }", "Keep unsaved source after disabling tools");
+    Check(error.empty() && editor.One().value == expected, "Keep unsaved source after disabling tools");
     return;
   }
   const auto show = [&] {

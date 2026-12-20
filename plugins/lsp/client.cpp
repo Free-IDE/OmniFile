@@ -119,7 +119,6 @@ struct Client::Impl {
     std::uint64_t revision;
     std::vector<fp::DocumentEdit> edits;
     std::optional<fp::EditorPosition> cursor;
-    bool deferred = false;
   };
   Profile profile;
   fs::path path;
@@ -139,9 +138,13 @@ struct Client::Impl {
   std::optional<fp::EditorPosition> cursor;
   char chunk[65536];
   std::uint64_t deadline=0;
-  std::uint64_t completionDeadline=0;
-  bool completionPending=false;
-  static constexpr std::uint64_t completionDelayMs=180;
+  // Worker-only. A single notification can carry ordered incremental edits
+  // from several revisions. Bound both waiting time and buffered text.
+  Json changes=Json::array();
+  std::size_t changeBytes=0;
+  std::optional<fp::EditorPosition> automatic;
+  std::uint64_t idleDeadline=0, syncDeadline=0;
+  static constexpr std::uint64_t idleMs=180, maxSyncMs=600;
   std::jthread thread;
 
   Impl(Profile p, fs::path file, std::uint64_t revision, std::string text, Output send)
@@ -186,16 +189,25 @@ struct Client::Impl {
   void Notify(std::string method, Json params) {
     Write({{"method",method},{"params",std::move(params)}});
   }
-  void SendCompletion() {
-    if (!cursor) return;
-    completionPending=false;
+  void FlushChanges() {
+    if (changes.empty()) return;
+    Notify("textDocument/didChange",{{"textDocument",{{"uri",uri},{"version",version}}},
+                                     {"contentChanges",std::move(changes)}});
+    changes=Json::array();
+    changeBytes=0;
+  }
+  void SendCompletion(fp::EditorPosition position) {
+    FlushChanges();
+    automatic.reset();
+    cursor=position;
     Write({{"id",++serial},{"method","textDocument/completion"},
-        {"params",{{"textDocument",{{"uri",uri}}},{"position",Pos(*cursor)}}}});
+        {"params",{{"textDocument",{{"uri",uri}}},{"position",Pos(position)}}}});
   }
   void Tick() {
     if (!running) return Stop();
+    const auto now=uv_now(&loop);
     if (!ready) {
-      if (uv_now(&loop)>deadline) Stop("Initialization timed out");
+      if (now>deadline) Stop("Initialization timed out");
       return;
     }
     std::vector<Request> work;
@@ -203,31 +215,26 @@ struct Client::Impl {
       std::lock_guard lock(mutex);
       work.swap(pending);
     }
-    for (const auto& request : work) {
-      if (request.cursor) {
-        cursor=request.cursor;
-        if (request.deferred) {
-          completionPending=true;
-          completionDeadline=uv_now(&loop)+completionDelayMs;
-        } else {
-          SendCompletion();
-        }
-      } else {
-        cursor.reset();
-        completionPending=false;
-        ++serial;
-        version=request.revision;
-        Json changes=Json::array();
-        for (const auto& edit : request.edits)
-          changes.push_back({{"range",{{"start",Pos(edit.range.start)},{"end",Pos(edit.range.end)}}},
-                             {"text",edit.text}});
-        Notify("textDocument/didChange",{{"textDocument",{{"uri",uri},{"version",version}}},
-                                         {"contentChanges",std::move(changes)}});
+    for (auto& request : work) {
+      if (request.edits.empty()) {
+        if (request.cursor) SendCompletion(*request.cursor);
+        continue;
       }
+      // One queue entry per edit event also invalidates any previous request.
+      cursor.reset();
+      automatic=request.cursor;
+      version=request.revision;
+      if (changes.empty()) syncDeadline=now+maxSyncMs;
+      idleDeadline=now+idleMs;
+      for (auto& edit : request.edits) {
+        changeBytes+=edit.text.size();
+        changes.push_back({{"range",{{"start",Pos(edit.range.start)},{"end",Pos(edit.range.end)}}},
+                           {"text",std::move(edit.text)}});
+      }
+      if (changeBytes>=limit || changes.size()>=512) FlushChanges();
     }
-    if (completionPending && uv_now(&loop)>=completionDeadline && cursor) {
-      SendCompletion();
-    }
+    if (!changes.empty() && (now>=idleDeadline || now>=syncDeadline)) FlushChanges();
+    if (automatic && now>=idleDeadline) SendCompletion(*automatic);
   }
   void Receive(const Json& message) {
     auto method=message.value("method","");
@@ -237,7 +244,7 @@ struct Client::Impl {
     }
     if (method=="textDocument/publishDiagnostics") {
       const auto& data=message.at("params");
-      if (data.at("uri")!=uri || (data.contains("version") && data["version"]!=version)) return;
+      if (!changes.empty() || data.at("uri")!=uri || (data.contains("version") && data["version"]!=version)) return;
       std::vector<fp::Issue> issues;
       std::string description;
       for (const auto& item : data.at("diagnostics")) {
@@ -281,7 +288,6 @@ struct Client::Impl {
         reply.completions.push_back(std::move(entry));
       }
       cursor.reset();
-      completionPending=false;
       output(std::move(reply));
     }
   }
@@ -367,8 +373,9 @@ Client::Client(Profile profile,fs::path path,std::uint64_t revision,std::string 
     : impl_(std::make_unique<Impl>(std::move(profile),std::move(path),revision,std::move(text),std::move(output))) {}
 Client::~Client()=default;
 bool Client::Running() const { return impl_->running; }
-void Client::Change(std::uint64_t version,std::vector<fp::DocumentEdit> edits) {
-  impl_->Queue({version,std::move(edits),{}});
+void Client::Change(std::uint64_t version,std::vector<fp::DocumentEdit> edits,
+                    std::optional<fp::EditorPosition> automatic) {
+  impl_->Queue({version,std::move(edits),automatic});
 }
-void Client::Complete(fp::EditorPosition pos, bool deferred) { impl_->Queue({0,{},pos,deferred}); }
+void Client::Complete(fp::EditorPosition pos) { impl_->Queue({0,{},pos}); }
 } // namespace language

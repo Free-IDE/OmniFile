@@ -21,8 +21,9 @@ class Client {
   Client(Profile profile, fs::path path, std::uint64_t revision, std::string text, Output output);
   ~Client();
   bool Running() const;
-  void Change(std::uint64_t revision, std::vector<fp::DocumentEdit> edits);
-  void Complete(fp::EditorPosition position, bool deferred = false);
+  void Change(std::uint64_t revision, std::vector<fp::DocumentEdit> edits,
+              std::optional<fp::EditorPosition> automatic = {});
+  void Complete(fp::EditorPosition position);
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

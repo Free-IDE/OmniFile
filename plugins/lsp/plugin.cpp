@@ -49,8 +49,8 @@ class Extension final : public fp::EditorExtension {
   }
   std::string Status() const override { return {}; }
   bool HandleKey(const huxerui::KeyEvent& e) override {
-    if (!client_ || !client_->Running() || session_->IsComposing() ||
-        e.type!=huxerui::KeyEventType::Down || !e.modifiers.control || e.key!=huxerui::Key::Space) return false;
+    if (e.type!=huxerui::KeyEventType::Down || !e.modifiers.control || e.key!=huxerui::Key::Space) return false;
+    if (!client_ || !client_->Running() || session_->IsComposing()) return false;
     client_->Complete(session_->Cursor());
     return true;
   }
@@ -79,9 +79,14 @@ class Extension final : public fp::EditorExtension {
         session_->RemoveStatus("activity");
       } else if (edits.empty()) Start();
       else if (client_ && client_->Running()) {
-        client_->Change(revision,edits);
-        if (!session_->IsComposing() && edits.size()==1 && IsSingleTypedCharacter(edits.front().text))
-          client_->Complete(session_->Cursor(),true);
+        std::optional<fp::EditorPosition> automatic;
+        if (edits.size()==1 && IsSingleTypedCharacter(edits.front().text) && !session_->IsComposing()) {
+          // UTF-16 position after this one scalar. The host checks the actual
+          // caret again on delivery, outside the input callback.
+          automatic=edits.front().range.start;
+          automatic->column+=edits.front().text.size()==4 ? 2 : 1;
+        }
+        client_->Change(revision,edits,automatic);
       }
     });
   }

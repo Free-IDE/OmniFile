@@ -200,7 +200,7 @@ public:
     status_items_.clear();
     ++status_revision_;
   }
-  bool InputEnabled() const { return input_enabled_; }
+  bool InputEnabled() const { return input_enabled_.Get(); }
 private:
   bool ApplyCaretShape(ce::CaretShape shape) {
     const auto handle = editor_.GetSettings();
@@ -270,7 +270,8 @@ private:
   std::uint64_t revision_ = 0;
   bool issues_ = false, presented_ = false;
   bool alive_ = true;
-  bool input_enabled_ = true;
+  // Only recompose the editor when an extension actually changes input mode.
+  huxerui::State<bool> input_enabled_{true};
 };
 
 EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor, std::string path)
