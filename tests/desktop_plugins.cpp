@@ -933,7 +933,13 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
   const std::string original = tools ? "int main(){ return no_such_symbol_6789; }" : svg
       ? "<svg viewBox='0 0 32 32'>\n<!--🌲--><rect width='32' height='32' fill='red'/><circle id='点' r='3'/></svg>"
       : "# Disk";
-  Check(document.WriteString(original), "Create preview document");
+  // The tools fixture must stay above the former 2 MiB cutoff through attach and restart.
+  std::string disk = original;
+  if (tools) {
+    const std::string padding = "\n//" + std::string(125, ' ');
+    while (disk.size() <= 2 * 1024 * 1024) disk += padding;
+  }
+  Check(document.WriteString(disk), "Create preview document");
   Bundle(tool, package, bundle);
 
   std::shared_ptr<folio::FilePlugins> plugins;
@@ -954,7 +960,9 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
   const auto source = ui.Find(UiSelector::Key("source-editor"));
   const auto editor = ui.FindSemantics(UiSemanticSelector::Identifier("article-editor"));
   const auto preview = ui.Find(UiSelector::Key(svg ? "svg-image" : "markdown-content"));
-  Wait(ui, [&] { return plugins && plugins->ready.Get() && editor.Exists() && editor.One().value == original; },
+  // Large files need not expose their contents to accessibility. The diagnostic
+  // below verifies that clangd received the source from the editor.
+  Wait(ui, [&] { return plugins && plugins->ready.Get() && editor.Exists() && (tools || editor.One().value == original); },
        "Open the original file with no plugin installed");
   const auto full_width = source.One().visible_bounds.width;
   const auto replace = [&](const std::string& text) {
@@ -984,7 +992,11 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
     const auto activity = ui.Find(UiSelector::Key("status-omnifile.lsp:activity"));
     Wait(ui, [&] { return activity.Exists(); }, "Attach the optional editor tools");
     Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Show the clangd diagnostic");
-    // The server starts on attach. Keep typing while the first popup is open.
+    activity.Tap();
+    Wait(ui, [&] { return ui.Find(UiSelector::Text("Start clangd")).Exists(); }, "Stop tools on a large file");
+    activity.Tap();
+    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Restart tools on a large file");
+    // Keep typing while the first popup is open.
     const std::string prefix = "struct Point { int distance; }; int f(Point p) { return p";
     replace(prefix);
     auto expected = prefix;

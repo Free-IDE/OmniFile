@@ -13,8 +13,7 @@ struct Profile {
   std::string server, language;
   std::vector<std::string> args, markers;
 };
-inline constexpr std::size_t limit = 2 * 1024 * 1024;
-std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom, const fs::path& path, std::size_t bytes);
+std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom, const fs::path& path);
 class Client {
  public:
   using Output = std::function<void(fp::EditorResult)>;

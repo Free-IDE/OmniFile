@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(OmniFileLSP VERSION 0.1.0 LANGUAGES CXX)
+project(OmniFileLSP VERSION 0.1.1 LANGUAGES CXX)
 set(FREEIDE_PLUGIN_SDK "$ENV{FREEIDE_PLUGIN_SDK}" CACHE PATH "OmniFile SDK")
 find_package(HuxerUI CONFIG REQUIRED COMPONENTS shared HINTS "$ENV{HUXERUI_HOME}")
 include("${FREEIDE_PLUGIN_SDK}/PluginKit.cmake")

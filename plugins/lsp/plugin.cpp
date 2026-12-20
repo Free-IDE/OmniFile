@@ -32,7 +32,7 @@ class Extension final : public fp::EditorExtension {
   void Attach(std::shared_ptr<fp::EditorSession> session) override {
     tools_=dynamic_cast<fp::EditorTools*>(session.get());
     if (!tools_ || session->ReadOnly()) return;
-    auto profile=Match(defaults_,custom_,fs::u8path(tools_->Path()),tools_->ByteLength());
+    auto profile=Match(defaults_,custom_,fs::u8path(tools_->Path()));
     if (!profile) return;
     profile_=std::move(*profile);
     session_=std::move(session);
@@ -67,17 +67,12 @@ class Extension final : public fp::EditorExtension {
       Idle();
       return;
     }
-    if (tools_->ByteLength()>limit) { session_->RemoveStatus("activity"); return; }
     ObserveChanges();
     Start();
   }
   void ObserveChanges() {
     tools_->Observe([this](std::uint64_t revision,const std::vector<fp::DocumentEdit>& edits) {
-      if (tools_->ByteLength()>limit) {
-        client_.reset();
-        tools_->Observe({});
-        session_->RemoveStatus("activity");
-      } else if (edits.empty()) Start();
+      if (edits.empty()) Start();
       else if (client_ && client_->Running()) {
         std::optional<fp::EditorPosition> automatic;
         if (edits.size()==1 && IsSingleTypedCharacter(edits.front().text) && !session_->IsComposing()) {
@@ -91,7 +86,7 @@ class Extension final : public fp::EditorExtension {
     });
   }
   void Start() {
-    if (!session_ || !tools_ || !session_->Alive() || tools_->ByteLength()>limit) return;
+    if (!session_ || !tools_ || !session_->Alive()) return;
     client_.reset();
     session_->PublishStatus({.id="activity",.text=profile_.server+" …",
         .tooltip="Click to stop",.side=fp::StatusBarSide::Right,.activate=[this]{Toggle();}});

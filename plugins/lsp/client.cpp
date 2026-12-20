@@ -78,8 +78,8 @@ std::optional<std::size_t> ContentLength(std::string_view header) {
 } // namespace
 
 std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom,
-                             const fs::path& path, std::size_t bytes) {
-  if (!path.is_absolute() || bytes > limit) return {};
+                             const fs::path& path) {
+  if (!path.is_absolute()) return {};
   // Only installed profiles are trusted. Never load launch commands from a workspace.
   for (const auto& directory : {custom, defaults}) {
     std::error_code error;
@@ -141,6 +141,7 @@ struct Client::Impl {
   // Worker-only. A single notification can carry ordered incremental edits
   // from several revisions. Bound both waiting time and buffered text.
   Json changes=Json::array();
+  static constexpr std::size_t flushBytes=2 * 1024 * 1024;
   std::size_t changeBytes=0;
   std::optional<fp::EditorPosition> automatic;
   std::uint64_t idleDeadline=0, syncDeadline=0;
@@ -173,13 +174,22 @@ struct Client::Impl {
   void Write(Json message) {
     if (closing) return;
     message["jsonrpc"]="2.0";
-    struct WriteOp { uv_write_t req{}; std::string data; };
+    // Keep the header separate so framing didOpen never copies the entire document.
+    // uv_buf_init takes an unsigned length even on 64-bit systems.
+    struct WriteOp { uv_write_t req{}; std::string header, body; };
     auto op = std::make_unique<WriteOp>();
-    auto body = message.dump();
-    op->data = "Content-Length: "+std::to_string(body.size())+"\r\n\r\n"+body;
-    auto bytes = uv_buf_init(op->data.data(),static_cast<unsigned>(op->data.size()));
+    op->body = message.dump();
+    op->header = "Content-Length: "+std::to_string(op->body.size())+"\r\n\r\n";
+    std::vector<uv_buf_t> buffers{uv_buf_init(op->header.data(),static_cast<unsigned>(op->header.size()))};
+    constexpr std::size_t block = 64 * 1024 * 1024;
+    for (std::size_t offset=0; offset<op->body.size();) {
+      const auto size = std::min(block,op->body.size()-offset);
+      buffers.push_back(uv_buf_init(op->body.data()+offset,static_cast<unsigned>(size)));
+      offset += size;
+    }
     op->req.data = op.get();
-    if (uv_write(&op->req,reinterpret_cast<uv_stream_t*>(&input),&bytes,1,[](uv_write_t* req,int status) {
+    if (uv_write(&op->req,reinterpret_cast<uv_stream_t*>(&input),buffers.data(),
+                 static_cast<unsigned>(buffers.size()),[](uv_write_t* req,int status) {
       auto* self = static_cast<Impl*>(req->handle->data);
       delete static_cast<WriteOp*>(req->data);
       if (status<0) self->Stop("Server input closed");
@@ -231,7 +241,7 @@ struct Client::Impl {
         changes.push_back({{"range",{{"start",Pos(edit.range.start)},{"end",Pos(edit.range.end)}}},
                            {"text",std::move(edit.text)}});
       }
-      if (changeBytes>=limit || changes.size()>=512) FlushChanges();
+      if (changeBytes>=flushBytes || changes.size()>=512) FlushChanges();
     }
     if (!changes.empty() && (now>=idleDeadline || now>=syncDeadline)) FlushChanges();
     if (automatic && now>=idleDeadline) SendCompletion(*automatic);

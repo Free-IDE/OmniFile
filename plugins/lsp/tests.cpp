@@ -9,13 +9,13 @@ using namespace language;
 int main(int argc,char** argv) {
   if (argc!=3) return 1;
   const auto path=fs::path(argv[2])/"test space.cpp";
-  const auto profile=Match(argv[1],argv[2],path,100);
-  if (!profile || profile->language!="cpp" || Match(argv[1],argv[2],path,limit+1) ||
-      Match(argv[1],argv[2],"draft.cpp",12) || Match(argv[1],argv[2],path.parent_path()/"note.txt",1)) return 2;
-  const auto c_profile=Match(argv[1],argv[2],path.parent_path()/"sample.c",100);
+  const auto profile=Match(argv[1],argv[2],path);
+  if (!profile || profile->language!="cpp" ||
+      Match(argv[1],argv[2],"draft.cpp") || Match(argv[1],argv[2],path.parent_path()/"note.txt")) return 2;
+  const auto c_profile=Match(argv[1],argv[2],path.parent_path()/"sample.c");
   if (!c_profile || c_profile->server!="clangd" || c_profile->language!="c") return 8;
   for (const auto& extension : {".cc", ".cpp", ".cxx", ".hpp", ".hh", ".h", ".hxx"}) {
-    const auto cpp_profile=Match(argv[1],argv[2],path.parent_path()/(std::string("sample")+extension),100);
+    const auto cpp_profile=Match(argv[1],argv[2],path.parent_path()/(std::string("sample")+extension));
     if (!cpp_profile || cpp_profile->server!="clangd" || cpp_profile->language!="cpp") return 9;
   }
   std::mutex mutex;
@@ -32,8 +32,11 @@ int main(int argc,char** argv) {
     if (r.cursor && r.revision==3 && *r.cursor==fp::EditorPosition{1,22}) deferredCompletion=true;
     cv.notify_all();
   };
-  const std::string source="int sampleValue = 42;\nint main(){ return missing; }\n";
-  Client c(*profile,path,0,source,collect);
+  // Keep the document above the former size cutoff during edits and completion.
+  std::string source="int sampleValue = 42;\nint main(){ return missing; }\n/*";
+  source.append(2 * 1024 * 1024, ' ');
+  source += "*/\n";
+  Client c(*profile,path,0,std::move(source),collect);
   auto wait=[&](bool& flag) {
     std::unique_lock lock(mutex);
     return cv.wait_for(lock,std::chrono::seconds(15),[&]{return flag;});
