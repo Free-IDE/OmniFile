@@ -3,6 +3,8 @@
 #include "freeide_contract_identity.h"
 #include "freeide_status_bar.h"
 #include <string_view>
+#include <cstdint>
+#include <vector>
 #include <huxerui/event.h>
 #include <memory>
 #include <optional>
@@ -52,6 +54,41 @@ public:
     // Sets the caret for this editor only. The host releases the override on
     // detach; if multiple extensions set it, the most recent active override wins.
     virtual bool SetCaretShape(EditorCaretShape shape) = 0;
+};
+
+// Optional companion interface. Query with dynamic_cast on EditorSession.
+// Revisions are scoped to this mount. All positions are UTF-16. The host
+// destroys the observer before Detach. Only Deliver() may run off the UI thread.
+struct DocumentEdit {
+    EditorRange range;
+    std::string text;
+};
+struct Completion {
+    std::string label, detail, insert;
+    std::optional<EditorRange> replace;
+};
+struct Issue {
+    EditorRange range;
+    enum Severity { Error, Warning, Info, Hint } severity;
+};
+struct EditorResult {
+    std::uint64_t revision;
+    std::optional<EditorPosition> cursor;
+    std::vector<Completion> completions;
+    std::optional<std::vector<Issue>> issues;
+    std::string status, tooltip;
+};
+class EditorTools {
+public:
+    using Observer = std::function<void(std::uint64_t revision, const std::vector<DocumentEdit>& edits)>;
+    virtual ~EditorTools() = default;
+    virtual std::string Path() const = 0;
+    virtual std::size_t ByteLength() const = 0;
+    virtual std::uint64_t Revision() const = 0;
+    // An empty edit list requests a fresh snapshot.
+    virtual void Observe(Observer observer) = 0;
+    // Results from old revisions, detached sessions and moved cursors are ignored.
+    virtual void Deliver(EditorResult result) = 0;
 };
 
 // One instance per editor mount, not per process. Handles and callbacks stay pinned

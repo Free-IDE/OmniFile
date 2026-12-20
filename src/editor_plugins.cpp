@@ -24,13 +24,82 @@ struct EditorPluginMount::CaretOverrides {
   huxerui::State<ce::CaretShape> effective{ce::CaretShape::Bar};
 };
 
-class EditorPluginMount::Session final : public fp::EditorSession,
+class EditorPluginMount::Session final : public fp::EditorSession, public fp::EditorTools,
     public std::enable_shared_from_this<Session> {
 public:
   Session(ce::EditorController editor, std::string package, std::weak_ptr<EditorHandle> handle,
-      std::shared_ptr<CaretOverrides> caret)
+      std::shared_ptr<CaretOverrides> caret, std::string path)
       : editor_(std::move(editor)), package_(std::move(package)), handle_(std::move(handle)),
-        caret_(std::move(caret)) {}
+        caret_(std::move(caret)), path_(std::move(path)), ui_(huxerui::UseApplicationTaskScope()) {}
+  std::string Path() const override { return Alive() ? path_ : std::string{}; }
+  std::size_t ByteLength() const override {
+    const auto doc = Alive() ? editor_.GetDocument() : std::nullopt;
+    return doc ? doc->GetByteLength() : 0;
+  }
+  std::uint64_t Revision() const override { return revision_; }
+  void Observe(Observer observer) override {
+    if (alive_) observer_ = std::move(observer);
+  }
+  void Changed(const ce::TextChangedEvent& event) {
+    ++revision_;
+    if (issues_) ClearIssues();
+    if (!observer_) return;
+    std::vector<fp::DocumentEdit> edits;
+    for (const auto& change : event.changes) {
+      const auto& r = change.range;
+      edits.push_back({{{r.start.line, r.start.column}, {r.end.line, r.end.column}}, change.new_text});
+    }
+    const auto pin = handle_.lock();
+    if (!pin) return;
+    auto notify = observer_;
+    try { notify(revision_, edits); } catch (...) { observer_ = {}; }
+  }
+  void Deliver(fp::EditorResult result) override {
+    ui_.Post([weak = weak_from_this(), result = std::move(result)]() mutable {
+      auto self = weak.lock();
+      if (!self || !self->Alive() || self->revision_ != result.revision) return;
+      if (result.cursor && (*result.cursor != self->Cursor() || self->IsComposing())) return;
+      if (result.issues) {
+        self->ClearIssues();
+        ce::LineDecorations<ce::Diagnostic> lines;
+        for (const auto& issue : *result.issues) {
+          const auto& start = issue.range.start;
+          const auto& end = issue.range.end;
+          if (start.line >= self->LineCount() || start.column > INT32_MAX) continue;
+          const auto width = end.line == start.line && end.column > start.column ? end.column - start.column : 1;
+          lines[start.line].push_back({static_cast<std::uint32_t>(start.column),
+              static_cast<std::uint32_t>(std::min<std::size_t>(width, INT32_MAX)),
+              static_cast<ce::DiagnosticSeverity>(issue.severity)});
+        }
+        if (!lines.empty()) self->issues_ = self->editor_.SetBatchLineDiagnostics(std::move(lines));
+      }
+      if (!result.completions.empty()) {
+        std::vector<ce::CompletionItem> entries;
+        for (auto& entry : result.completions) {
+          ce::CompletionItem item;
+          item.label = std::move(entry.label);
+          item.detail = std::move(entry.detail);
+          if (const auto& r = entry.replace) {
+            item.text_edit = ce::TextEdit{{{r->start.line,r->start.column},{r->end.line,r->end.column}}, std::move(entry.insert)};
+          } else item.insert_text = std::move(entry.insert);
+          entries.push_back(std::move(item));
+        }
+        self->presented_ = self->editor_.ShowCompletionItems(std::move(entries));
+      }
+      if (!result.status.empty()) {
+        auto it = self->items_.find("activity");
+        if (it != self->items_.end()) {
+          auto item = it->second;
+          item.text = std::move(result.status);
+          item.tooltip = std::move(result.tooltip);
+          self->PublishStatus(std::move(item));
+        }
+      }
+    });
+  }
+  void ClearIssues() {
+    if (std::exchange(issues_, false)) editor_.ClearDiagnostics();
+  }
   bool Alive() const override { return alive_ && editor_.GetDocument().has_value(); }
   bool ReadOnly() const override {
     const auto handle = editor_.GetSettings();
@@ -114,6 +183,9 @@ public:
   }
   void Invalidate() {
     if (!alive_) return;
+    observer_ = {};
+    ClearIssues();
+    if (presented_) editor_.DismissCompletion();
     (void)SetTextInputEnabled(true);
     alive_ = false;
     const bool owns_caret = !caret_->values.empty() && caret_->values.back().first == this;
@@ -192,15 +264,20 @@ private:
   std::shared_ptr<CaretOverrides> caret_;
   std::vector<EditorStatusItem> status_items_;
   huxerui::State<std::uint64_t> status_revision_{0};
+  std::string path_;
+  huxerui::TaskScope ui_;
+  Observer observer_;
+  std::uint64_t revision_ = 0;
+  bool issues_ = false, presented_ = false;
   bool alive_ = true;
   bool input_enabled_ = true;
 };
 
-EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor)
+EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor, std::string path)
     : caret_(std::make_shared<CaretOverrides>()) {
   auto candidates = plugins->CreateEditorExtensions();
   for (auto& [package, candidate] : candidates) {
-    auto session = std::make_shared<Session>(editor, package, candidate, caret_);
+    auto session = std::make_shared<Session>(editor, package, candidate, caret_, path);
     try {
       (*candidate)->Attach(session);
       handles_.push_back(candidate);
@@ -213,6 +290,9 @@ EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::E
       try { (*candidate)->Detach(); } catch (...) {}
     }
   }
+}
+void EditorPluginMount::Changed(const ce::TextChangedEvent& change) {
+  for (const auto& session : sessions_) session->Changed(change);
 }
 EditorPluginMount::~EditorPluginMount() { Detach(); }
 void EditorPluginMount::Detach() {

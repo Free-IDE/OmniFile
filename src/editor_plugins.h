@@ -20,7 +20,8 @@ using EditorStatusItem = freeide::plugins::StatusItem;
 
 class EditorPluginMount {
 public:
-  EditorPluginMount(std::shared_ptr<FilePlugins> plugins, huxerui::codeeditor::EditorController editor);
+  EditorPluginMount(std::shared_ptr<FilePlugins> plugins, huxerui::codeeditor::EditorController editor, std::string path = {});
+  void Changed(const huxerui::codeeditor::TextChangedEvent& change);
   ~EditorPluginMount();
   EditorPluginMount(const EditorPluginMount&) = delete;
   bool HandleKey(const huxerui::KeyEvent& event);

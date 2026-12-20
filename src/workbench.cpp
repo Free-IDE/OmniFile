@@ -3204,6 +3204,10 @@ View CodeDocumentPage(WorkbenchActions actions, Tab tab, bool active) {
   }, selected);
   const auto name = tab->Name();
   const auto language = tab->IsReadOnly() ? std::string_view{} : SourceLanguageFor(name);
+  std::string local_path;
+  if (const auto& saved = tab->saved.Get(); saved && !tab->IsReadOnly()) {
+    if (const auto local = saved->target->reference.AsFile()) local_path = local->Path();
+  }
   auto source = SourceEditorPane(editor, {
       .document = *document_state.Get(),
       .compare_saved = tab->saved.Get() && !tab->IsReadOnly() ? std::function<void()>([actions, tab] {
@@ -3215,6 +3219,7 @@ View CodeDocumentPage(WorkbenchActions actions, Tab tab, bool active) {
       }) : std::function<void()>{},
       .language = language.empty() ? "text" : std::string(language),
       .filename = tab->IsReadOnly() ? std::string{} : name,
+      .local_path = std::move(local_path),
       .find = tab->find,
       .focus = focus,
       .active = active,

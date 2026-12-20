@@ -58,6 +58,7 @@ struct SourceEditorOptions {
   std::function<void()> compare_saved;
   std::string language;
   std::string filename;
+  std::string local_path;
   huxerui::State<FindPanelState> find;
   huxerui::ViewHandle focus;
   bool active;

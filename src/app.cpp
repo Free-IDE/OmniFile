@@ -407,9 +407,9 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     if (mount.Get()) mount.Get()->Detach();
     mount = nullptr;
     if (ready.Get() && plugin_available) {
-      mount = std::make_shared<EditorPluginMount>(plugins, editor);
+      mount = std::make_shared<EditorPluginMount>(plugins, editor, options.local_path);
     }
-  }, ready, document_load_revision, plugin_available, plugin_revision, plugins, editor);
+  }, ready, document_load_revision, plugin_available, plugin_revision, plugins, editor, options.local_path);
   Lifecycle([mount] {
     return [mount] { if (mount.Get()) mount.Get()->Detach(); };
   });
@@ -552,7 +552,10 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
           return false;
         })
 #endif
-        .On<ce::EditorEvents::TextChanged>([=](const ce::TextChangedEvent&) {
+        .On<ce::EditorEvents::TextChanged>([=](const ce::TextChangedEvent& change) {
+#ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+          if (const auto instance = mount.Get()) instance->Changed(change);
+#endif
           if (const auto document = editor.GetDocument()) options.changed(document->CreateSnapshot());
           ++revision;
         })
