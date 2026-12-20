@@ -7,6 +7,7 @@
 | Project | What it adds |
 | --- | --- |
 | [Markdown Preview](../plugins/markdown_preview/README.md) | Read a live preview beside the source, including tables, local images and highlighted code blocks. |
+| [Language tools](../plugins/lsp/README.md) | Start clangd for a C or C++ file, view diagnostics and request completions with Ctrl+Space. |
 | [SVG](https://github.com/Free-IDE/Plugin-SVGPreview) | Preview a drawing beside the source and change the fill or stroke of individual nodes. |
 | [Git](https://github.com/Free-IDE/Plugin-Git) | View the commit graph, review diffs, stage files, commit and push. Tested on Linux ARM64. |
 | [Material File Icon](https://github.com/Free-IDE/Plugin-MaterFileIcon) | Recognize file types and folders by their icons. |

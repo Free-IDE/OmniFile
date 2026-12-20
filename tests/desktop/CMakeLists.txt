@@ -62,3 +62,10 @@ if (OMNIFILE_SVG_TEST_PACKAGE)
         "${freeide_desktop_test_resources}" "${OMNIFILE_SVG_TEST_PACKAGE}" "$<TARGET_FILE:hpk>")
     set_tests_properties(folio.svg_provider PROPERTIES TIMEOUT 30)
 endif ()
+
+set(OMNIFILE_TOOLS_TEST_PACKAGE "" CACHE PATH "Built optional editor tools package directory for integration tests")
+if (OMNIFILE_TOOLS_TEST_PACKAGE)
+    add_test(NAME folio.editor_tools COMMAND folio_desktop_plugin_tests --tools
+        "${freeide_desktop_test_resources}" "${OMNIFILE_TOOLS_TEST_PACKAGE}" "$<TARGET_FILE:hpk>")
+    set_tests_properties(folio.editor_tools PROPERTIES TIMEOUT 40)
+endif ()

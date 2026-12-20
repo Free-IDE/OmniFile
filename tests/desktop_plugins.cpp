@@ -925,12 +925,12 @@ void FileCommandFlow(const File& package, const File& tool, const char* resource
 }
 
 // Exercise the independently built plugin, not a renderer linked into the host.
-void PreviewFlow(const File& package, const File& tool, const char* resources, bool svg) {
+void PreviewFlow(const File& package, const File& tool, const char* resources, bool svg, bool tools) {
   TemporaryProfile storage;
   const File data(storage.path.string());
-  const auto document = data.Child(svg ? "Drawing.SVG" : "Readme.MD");
+  const auto document = data.Child(tools ? "Example.cpp" : svg ? "Drawing.SVG" : "Readme.MD");
   const auto bundle = data.Child("preview.hpk");
-  const std::string original = svg
+  const std::string original = tools ? "int main(){ return no_such_symbol_6789; }" : svg
       ? "<svg viewBox='0 0 32 32'>\n<!--🌲--><rect width='32' height='32' fill='red'/><circle id='点' r='3'/></svg>"
       : "# Disk";
   Check(document.WriteString(original), "Create preview document");
@@ -964,7 +964,7 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
           "Commit the source edit");
     Wait(ui, [&] { return editor.One().value == text; }, "Apply the edit in CodeEditor");
   };
-  if (!svg) replace("# Unsaved");
+  if (!svg && !tools) replace("# Unsaved");
   bool done = false;
   std::string error;
   tasks.Launch([&]() -> Task<void> {
@@ -980,6 +980,25 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
   Check(error.empty(), "Install preview provider: " + error);
   Check(!preview.Exists() && source.One().visible_bounds.width == full_width,
         "Installation alone must not occupy space or replace the active editor");
+  if (tools) {
+    const auto activity = ui.Find(UiSelector::Key("status-omnifile.lsp:activity"));
+    Wait(ui, [&] { return activity.Exists(); }, "Attach the optional editor tools");
+    activity.Tap();
+    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Show the clangd diagnostic");
+    replace("int main(){ return 0; }");
+    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 0")).Exists(); }, "Sync unsaved edits");
+    done = false;
+    plugins->package_work = folio::FilePlugins::PackageWork::Changing;
+    tasks.Launch([&]() -> Task<void> {
+      try { co_await plugins->SetEnabled("omnifile.lsp", false); }
+      catch (const std::exception& e) { error = e.what(); }
+      plugins->package_work = folio::FilePlugins::PackageWork::Idle;
+      done = true;
+    });
+    Wait(ui, [&] { return done && !activity.Exists(); }, "Disable editor tools while running");
+    Check(error.empty() && editor.One().value == "int main(){ return 0; }", "Keep unsaved source after disabling tools");
+    return;
+  }
   const auto show = [&] {
     ui.PressKey(Key::P, {.shift = true, .control = true});
     const auto search = ui.Find(UiSelector::Key("palette-query"));
@@ -1052,8 +1071,8 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
 
 int main(int argc, char** argv) {
   try {
-    if (argc == 5 && (std::string_view(argv[1]) == "--markdown" || std::string_view(argv[1]) == "--svg")) {
-      PreviewFlow(File(argv[3]), File(argv[4]), argv[2], std::string_view(argv[1]) == "--svg");
+    if (argc == 5 && (std::string_view(argv[1]) == "--tools" || std::string_view(argv[1]) == "--markdown" || std::string_view(argv[1]) == "--svg")) {
+      PreviewFlow(File(argv[3]), File(argv[4]), argv[2], std::string_view(argv[1]) == "--svg", std::string_view(argv[1]) == "--tools");
       return 0;
     }
     Check(argc == 4, "Pass resources, the built native fixture package directory, and upstream hpk");

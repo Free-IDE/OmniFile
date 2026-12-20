@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "server": "clangd",
+  "args": ["--background-index=false", "--clang-tidy=false", "--log=error", "-j=2"],
+  "languages": {"c": [".c"], "cpp": [".cc", ".cpp", ".cxx", ".hpp", ".hh", ".h", ".hxx"]},
+  "rootMarkers": ["compile_commands.json", "compile_flags.txt", "CMakeLists.txt", ".git"]
+}
