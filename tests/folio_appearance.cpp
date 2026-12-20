@@ -75,6 +75,18 @@ void SourceHighlighting() {
   Check(std::ranges::any_of(runs, [&](const auto& t) { return block.substr(t.offset, t.length) == "print"; }) &&
         HighlightCodeBlock("unlisted", block, false).empty(), "Preview uses UTF-8 offsets and plain text fallback");
   SourceAnalysis cpp("cpp");
+  ce::DecorationContext guide_request;
+  guide_request.document = ce::Document(
+      "void f() {\n  if (ready) {\n    run();\n  } else {\n    wait();\n  }\n\n  finish();\n}\n").CreateSnapshot();
+  guide_request.visible_line_range = {0, 9};
+  const auto guide_result = Analyze(cpp, guide_request);
+  Check(guide_result.indent_guides.mode == ce::ApplyMode::ReplaceAll &&
+        !guide_result.indent_guides.values.empty(), "Indent guides follow nested C++ scopes");
+  Check(guide_result.flow_guides.mode == ce::ApplyMode::ReplaceAll &&
+        !guide_result.flow_guides.values.empty(), "Flow guides connect branch points into the scope tree");
+  Check(guide_result.separator_guides.mode == ce::ApplyMode::ReplaceAll &&
+        guide_result.separator_guides.values.size() == 1 && guide_result.separator_guides.values.front().line == 6,
+        "A blank-line gap between code blocks gets one separator guide");
   std::string text = "/* start\r\n";
   for (int i = 0; i < 80; ++i) text += "int value = 42;\r\n";
   text += "*/\r\nint x; //" + std::string(100000, 'x') + "\r\nint value = 42;";

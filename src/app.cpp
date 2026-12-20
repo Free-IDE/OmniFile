@@ -208,7 +208,10 @@ class SourceHighlighter final : public ce::DecorationProvider {
   SourceHighlighter(std::string language, SyntaxHighlighter syntax)
       : analysis_(std::make_shared<SourceAnalysis>(std::move(language), std::move(syntax))) {}
 
-  std::set<ce::DecorationType> GetCapabilities() const override { return {ce::DecorationType::SyntaxHighlight}; }
+  std::set<ce::DecorationType> GetCapabilities() const override {
+    return {ce::DecorationType::SyntaxHighlight, ce::DecorationType::IndentGuide, ce::DecorationType::FlowGuide,
+            ce::DecorationType::SeparatorGuide};
+  }
 
   Task<void> ProvideDecorations(ce::DecorationContext context, ce::DecorationReceiver receiver) override {
     const auto analyze = [](std::stop_token stop, std::shared_ptr<SourceAnalysis> analysis,

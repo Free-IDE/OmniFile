@@ -238,6 +238,7 @@ struct SourceAnalysis::State {
   std::shared_ptr<SnapshotLines> lines = std::make_shared<SnapshotLines>();
   std::unique_ptr<sweetline::Analyzer> analyzer;
   sweetline::HighlightResult tokens;
+  sweetline::IndentGuideResult guides;
   std::uint64_t generation = 0;
   std::uint64_t revision = 0;
 
@@ -256,13 +257,13 @@ struct SourceAnalysis::State {
     } else {
       // A cancelled request may have consumed an intervening edit batch.
       analyzer = grammar->engine.createAnalyzer(grammar->syntax, lines,
-          {.max_line_bytes = 16384, .enable_indent_guides = false, .enable_bracket_pairs = false});
+          {.max_line_bytes = 16384, .enable_indent_guides = true, .enable_bracket_pairs = false});
     }
     generation = context.document_generation;
     revision = context.text_revision;
   }
 
-  ce::DecorationResult Decorations() const {
+  ce::DecorationResult Decorations(const ce::DecorationContext& context) const {
     ce::DecorationResult result;
     auto& spans = result.syntax_spans;
     spans.mode = ce::ApplyMode::ReplaceRange;
@@ -271,6 +272,43 @@ struct SourceAnalysis::State {
         if (!token.length || token.style_id <= 0 || token.style_id > static_cast<int>(std::size(style_names))) continue;
         spans.values[tokens.start_line + i].push_back({token.start, token.length, style_base + token.style_id});
       }
+    }
+    result.indent_guides.mode = ce::ApplyMode::ReplaceAll;
+    result.flow_guides.mode = ce::ApplyMode::ReplaceAll;
+    result.separator_guides.mode = ce::ApplyMode::ReplaceAll;
+    result.indent_guides.values.reserve(guides.guide_lines.size());
+    for (const auto& guide : guides.guide_lines) {
+      if (guide.start_line < 0 || guide.end_line < guide.start_line || guide.column < 0) continue;
+      const auto start_line = static_cast<std::size_t>(guide.start_line);
+      const auto end_line = static_cast<std::size_t>(guide.end_line);
+      const auto column = static_cast<std::size_t>(guide.column);
+      result.indent_guides.values.push_back({{start_line, column}, {end_line, column}});
+      for (const auto& branch : guide.branches) {
+        if (branch.line < guide.start_line || branch.line > guide.end_line || branch.column < 0) continue;
+        result.flow_guides.values.push_back(
+            {{start_line, column}, {static_cast<std::size_t>(branch.line), static_cast<std::size_t>(branch.column)}});
+      }
+    }
+
+    // A blank run between code blocks receives one visual separator.
+    const auto line_count = context.document.GetLineCount();
+    const auto visible_start = static_cast<std::size_t>(std::max(0, context.visible_line_range.start));
+    const auto visible_end = std::min<std::size_t>(
+        visible_start + static_cast<std::size_t>(context.visible_line_range.length()), line_count);
+    bool has_code_before = visible_start > 0;
+    std::size_t line = visible_start;
+    while (line < visible_end) {
+      if (!context.document.GetLineText(line).empty()) {
+        has_code_before = true;
+        ++line;
+        continue;
+      }
+      const std::size_t blank_start = line;
+      while (line < visible_end && context.document.GetLineText(line).empty()) ++line;
+      if (!has_code_before || line >= line_count || context.document.GetLineText(line).empty()) continue;
+      const auto separator_line = blank_start + (line - blank_start - 1) / 2;
+      result.separator_guides.values.push_back(
+          {static_cast<std::int32_t>(separator_line), ce::SeparatorStyle::SINGLE, 8, 0});
     }
     return result;
   }
@@ -304,8 +342,10 @@ void SourceAnalysis::Analyze(const ce::DecorationContext& context,
   const auto count = static_cast<std::uint32_t>(visible.length());
   sweetline::HighlightQueryOptions options{sweetline::ColumnUnit::UTF16_CODE_UNITS,
                                          sweetline::HighlightMode::APPROXIMATE, {0, 0, 6000, &halted}};
+  state.analyzer->queryIndentGuides(start, count, state.guides, {0, 0, 4000, &halted});
+  if (halted || cancelled()) return;
   state.analyzer->queryHighlight(start, count, state.tokens, options);
-  if (halted || cancelled() || !publish(state.Decorations()) || !state.tokens.is_approximate) return;
+  if (halted || cancelled() || !publish(state.Decorations(context)) || !state.tokens.is_approximate) return;
 
   // As in CodeEditor Preview, limit convergence work per jump and retain the frontier.
   for (int pass = 0; pass < 16 && !halted && !cancelled(); ++pass) {
@@ -314,7 +354,7 @@ void SourceAnalysis::Analyze(const ce::DecorationContext& context,
     if (progress.exact_frontier_line <= static_cast<std::uint32_t>(visible.end)) continue;
     options.mode = sweetline::HighlightMode::EXACT;
     state.analyzer->queryHighlight(start, count, state.tokens, options);
-    if (!halted && !cancelled() && !state.tokens.is_approximate) publish(state.Decorations());
+    if (!halted && !cancelled() && !state.tokens.is_approximate) publish(state.Decorations(context));
     break;
   }
 }
