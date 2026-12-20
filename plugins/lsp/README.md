@@ -5,11 +5,11 @@ This optional desktop plugin connects an editor to a language server over standa
 ## Try C or C++
 
 1. Install clangd on PATH. Use a desktop OmniFile build with the optional EditorTools interface in the editor SDK.
-2. Install OmniFile-LSP.hpk in Settings → Plugins. Open a saved local C or C++ file in a trusted project.
-3. Click **Start clangd** in the status bar. Type a partial name and press **Ctrl+Space**. Underlines show diagnostic ranges. Hover over the status count to see the first message.
-4. Click the server status again to stop. Closing the tab or disabling the plugin also stops the server. Unsaved edits stay in the editor.
+2. Install OmniFile-LSP.hpk in Settings → Plugins. Open a saved local C or C++ file.
+3. clangd starts automatically for a matching document. Typing identifier characters or common triggers such as `.`, `:` and `>` requests completions after a short pause. Consecutive typing is debounced. Press **Ctrl+Space** to request completions immediately. Underlines show diagnostic ranges. Hover over the status count to see the first message.
+4. Click the server status to stop or restart clangd. Closing the tab or disabling the plugin also stops the server. Unsaved edits stay in the editor.
 
-Opening a file alone does not start a server. Files above 2 MiB, untitled documents and read-only previews are skipped. The initial snapshot is sent once on start. Subsequent changes carry a revision, ordered UTF-16 ranges and replacement text. The host discards stale results. A server is scoped to one active session per opted-in document. Index sharing, definition navigation, hover and rename are outside this first version.
+Opening a matching file starts the server automatically after the user installs the plugin. Files above 2 MiB, untitled documents and read-only previews are skipped. The initial snapshot is sent once on start. Subsequent changes carry a revision, ordered UTF-16 ranges and replacement text. The host discards stale results. A server is scoped to one active session per document. The current editor extension contract exposes diagnostics and completion. Definition navigation, hover, rename and semantic tokens need additional editor-host APIs before this plugin can present them as native editor interactions.
 
 ## Language profiles
 

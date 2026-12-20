@@ -3,6 +3,7 @@
 #include <mutex>
 #include <iostream>
 #include <algorithm>
+#include <thread>
 
 using namespace language;
 int main(int argc,char** argv) {
@@ -13,7 +14,7 @@ int main(int argc,char** argv) {
       Match(argv[1],argv[2],"draft.cpp",12) || Match(argv[1],argv[2],path.parent_path()/"note.txt",1)) return 2;
   std::mutex mutex;
   std::condition_variable cv;
-  bool error=false,clean=false,completion=false;
+  bool error=false,clean=false,completion=false,deferredCompletion=false;
   auto collect=[&](fp::EditorResult r){
     std::lock_guard lock(mutex);
     std::cerr<<r.revision<<" "<<r.status<<" "<<r.tooltip<<" "<<r.completions.size()<<"\n";
@@ -21,6 +22,7 @@ int main(int argc,char** argv) {
     if (r.issues && r.issues->empty() && r.revision==1) clean=true;
     for (auto& item:r.completions)
       if (item.insert.find("sampleValue")!=std::string::npos) completion=true;
+    if (r.cursor && *r.cursor==fp::EditorPosition{0,11}) deferredCompletion=true;
     cv.notify_all();
   };
   const std::string source="int sampleValue = 42;\nint main(){ return missing; }\n";
@@ -34,5 +36,9 @@ int main(int argc,char** argv) {
   if (!wait(clean)) return 4;
   c.Complete({1,22});
   if (!wait(completion)) return 5;
-  std::cout<<"clangd diagnostics, incremental repair, completion and size guard passed\n";
+  c.Complete({0,10},true);
+  std::this_thread::sleep_for(std::chrono::milliseconds(80));
+  c.Complete({0,11},true);
+  if (!wait(deferredCompletion)) return 6;
+  std::cout<<"clangd diagnostics, incremental repair, immediate and deferred completion, and size guard passed\n";
 }

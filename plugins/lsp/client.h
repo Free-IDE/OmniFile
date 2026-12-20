@@ -22,7 +22,7 @@ class Client {
   ~Client();
   bool Running() const;
   void Change(std::uint64_t revision, std::vector<fp::DocumentEdit> edits);
-  void Complete(fp::EditorPosition position);
+  void Complete(fp::EditorPosition position, bool deferred = false);
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <cctype>
 #include <fstream>
 #include <mutex>
+#include <optional>
+#include <string_view>
 #include <thread>
 #include <utility>
 #ifndef _WIN32
@@ -47,6 +50,30 @@ fp::EditorPosition Decode(const Json& pos) {
 }
 fp::EditorRange Range(const Json& range) {
   return {Decode(range.at("start")), Decode(range.at("end"))};
+}
+std::optional<std::size_t> ContentLength(std::string_view header) {
+  std::optional<std::size_t> length;
+  while (!header.empty()) {
+    const auto line_end = header.find("\r\n");
+    auto line = header.substr(0, line_end);
+    header = line_end == std::string_view::npos ? std::string_view{} : header.substr(line_end + 2);
+    const auto colon = line.find(':');
+    if (colon == std::string_view::npos) return {};
+    std::string name(line.substr(0, colon));
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+      return static_cast<char>(std::tolower(c));
+    });
+    if (name != "content-length") continue;
+    if (length) return {};
+    auto value = line.substr(colon + 1);
+    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.remove_prefix(1);
+    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.remove_suffix(1);
+    std::size_t parsed_length = 0;
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), parsed_length);
+    if (value.empty() || parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) return {};
+    length = parsed_length;
+  }
+  return length;
 }
 } // namespace
 
@@ -92,6 +119,7 @@ struct Client::Impl {
     std::uint64_t revision;
     std::vector<fp::DocumentEdit> edits;
     std::optional<fp::EditorPosition> cursor;
+    bool deferred = false;
   };
   Profile profile;
   fs::path path;
@@ -111,6 +139,9 @@ struct Client::Impl {
   std::optional<fp::EditorPosition> cursor;
   char chunk[65536];
   std::uint64_t deadline=0;
+  std::uint64_t completionDeadline=0;
+  bool completionPending=false;
+  static constexpr std::uint64_t completionDelayMs=180;
   std::jthread thread;
 
   Impl(Profile p, fs::path file, std::uint64_t revision, std::string text, Output send)
@@ -155,6 +186,12 @@ struct Client::Impl {
   void Notify(std::string method, Json params) {
     Write({{"method",method},{"params",std::move(params)}});
   }
+  void SendCompletion() {
+    if (!cursor) return;
+    completionPending=false;
+    Write({{"id",++serial},{"method","textDocument/completion"},
+        {"params",{{"textDocument",{{"uri",uri}}},{"position",Pos(*cursor)}}}});
+  }
   void Tick() {
     if (!running) return Stop();
     if (!ready) {
@@ -169,10 +206,16 @@ struct Client::Impl {
     for (const auto& request : work) {
       if (request.cursor) {
         cursor=request.cursor;
-        Write({{"id",++serial},{"method","textDocument/completion"},
-            {"params",{{"textDocument",{{"uri",uri}}},{"position",Pos(*cursor)}}}});
+        if (request.deferred) {
+          completionPending=true;
+          completionDeadline=uv_now(&loop)+completionDelayMs;
+        } else {
+          SendCompletion();
+        }
       } else {
         cursor.reset();
+        completionPending=false;
+        ++serial;
         version=request.revision;
         Json changes=Json::array();
         for (const auto& edit : request.edits)
@@ -181,6 +224,9 @@ struct Client::Impl {
         Notify("textDocument/didChange",{{"textDocument",{{"uri",uri},{"version",version}}},
                                          {"contentChanges",std::move(changes)}});
       }
+    }
+    if (completionPending && uv_now(&loop)>=completionDeadline && cursor) {
+      SendCompletion();
     }
   }
   void Receive(const Json& message) {
@@ -235,6 +281,7 @@ struct Client::Impl {
         reply.completions.push_back(std::move(entry));
       }
       cursor.reset();
+      completionPending=false;
       output(std::move(reply));
     }
   }
@@ -247,14 +294,12 @@ struct Client::Impl {
         if (buffer.size()>8192) Stop("Invalid server header");
         return;
       }
-      const auto pos=buffer.find("Content-Length: ");
-      if (pos>=end) return Stop("Missing content length");
-      std::size_t length=0;
-      auto parsed=std::from_chars(buffer.data()+pos+16,buffer.data()+end,length);
-      if (parsed.ec!=std::errc{} || length>16*1024*1024) return Stop("Invalid message length");
-      if (buffer.size()<end+4+length) return;
-      Receive(Json::parse(buffer.begin()+end+4,buffer.begin()+end+4+length));
-      buffer.erase(0,end+4+length);
+      const auto length=ContentLength(std::string_view(buffer).substr(0,end));
+      if (!length) return Stop("Invalid or missing content length");
+      if (*length>16*1024*1024) return Stop("Invalid message length");
+      if (buffer.size()<end+4+*length) return;
+      Receive(Json::parse(buffer.begin()+end+4,buffer.begin()+end+4+*length));
+      buffer.erase(0,end+4+*length);
     }
   }
   void Run() {
@@ -325,5 +370,5 @@ bool Client::Running() const { return impl_->running; }
 void Client::Change(std::uint64_t version,std::vector<fp::DocumentEdit> edits) {
   impl_->Queue({version,std::move(edits),{}});
 }
-void Client::Complete(fp::EditorPosition pos) { impl_->Queue({0,{},pos}); }
+void Client::Complete(fp::EditorPosition pos, bool deferred) { impl_->Queue({0,{},pos,deferred}); }
 } // namespace language
