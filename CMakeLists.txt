@@ -106,7 +106,7 @@ function(freeide_resolve_editor_source editor name default_path repository commi
     set(${output_variable} "${source_dir}" PARENT_SCOPE)
 endfunction()
 
-set(freeide_editor_base 2465fc4717c01bff730cdcebeefa160036a7549f)
+set(freeide_editor_base 8fbbb84e0d477f9efdad8d096dc2432b98ebb91b)
 freeide_resolve_editor_source(CODEEDITOR Lib-CodeEditor "third_party/Lib-CodeEditor"
         https://github.com/HuxerUI/Lib-CodeEditor.git "${freeide_editor_base}"
         freeide_codeeditor_source_dir)

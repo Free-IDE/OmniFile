@@ -128,4 +128,4 @@ FOLIO_FETCH_CODEEDITOR=ON \
   huxerui build android --sdk "$HUXERUI_HOME" --abi arm64-v8a --config release
 ```
 
-The Lib-CodeEditor fetch uses upstream commit `2465fc4717c01bff730cdcebeefa160036a7549f`, matching the repository's submodule.
+The Lib-CodeEditor fetch uses upstream commit `8fbbb84e0d477f9efdad8d096dc2432b98ebb91b`, matching the repository's submodule.
