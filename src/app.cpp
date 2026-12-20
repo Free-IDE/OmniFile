@@ -445,7 +445,6 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     editor_options.settings.line_spacing_mult = desktop::editor_line_spacing;
     editor_options.settings.line_number_margin = desktop::inset;
     editor_options.settings.content_start_padding = desktop::inset;
-    editor_options.settings.show_split_line = false;
     editor_options.theme->gutter_background = theme.colors.surface;
     editor_options.theme->current_line_number_color = theme.colors.primary;
   }
