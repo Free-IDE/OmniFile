@@ -468,6 +468,38 @@ void TapFileTreeAction(UiTest& ui, const UiSemanticQuery& action) {
   ui.TapAt({visible.x + visible.width / 2.0F, visible.y + visible.height / 2.0F});
 }
 
+void LoadingDocumentFlow(const File& directory, const char* package_path) {
+  using namespace folio;
+  const auto document = directory.Child("Large.log");
+  Check(directory.CreateDirectories(), "Create a temporary log directory");
+  std::string block(127, 'a');
+  block += '\n';
+  std::string bytes;
+  for (int i = 0; i < 262144; ++i) bytes += block;
+  Check(document.WriteString(bytes), "Create the log");
+  const Application app(App, {.show_debug_overlay = false,
+      .application_hooks = {[&](ApplicationContext& context) {
+        auto store = std::make_shared<WorkspaceStore>(std::nullopt);
+        store->Set({.active_window = "log", .windows = {{.id = "log"}},
+                    .recent = {{"open-log", document.Name(), {document.Path(), true}, RecentKind::File}}});
+        InstallFolioWithWorkspace(context, std::move(store));
+      }},
+      .window_hooks = {InstallWorkbench}});
+  UiTest ui(app, {.viewport = {1120, 780},
+      .resource_provider = std::make_shared<PackageResources>(package_path)});
+  const auto recent = ui.Find(UiSelector::Key("open-log"));
+  const auto progress = ui.Find(UiSelector::Key("document-loading-progress"));
+  const auto source = ui.Find(UiSelector::Key("source-editor"));
+  WaitForFixtureWithMessage(ui, [&] { return recent.Exists(); }, "Locate recent log");
+  ui.FindSemantics(UiSemanticSelector::Label(document.Name())).PerformSemanticAction({SemanticActionKind::Activate, {}});
+  WaitForFixtureWithMessage(ui, [&] { return progress.Exists() || source.Exists(); }, "Open the log");
+  Check(progress.Exists() && !source.Exists(), "Show progress before mounting the large editor");
+  Check(progress.One().visible_bounds.width > 100.0F &&
+        ui.Find(UiSelector::Key("document-content")).Find(UiSelector::Text(document.Name())).Exists(),
+        "Show the opening filename and a visible progress bar");
+  WaitForFixtureWithMessage(ui, [&] { return source.Exists() && !progress.Exists(); }, "Replace progress with the source");
+}
+
 void ExternalHistoryFlow(const File& directory, const char* package_path) {
   using namespace folio;
   const auto project = directory.Child("Project");
@@ -994,6 +1026,7 @@ int main(int argc, char** argv) {
       });
       UiTest ui(storage);
     }
+    LoadingDocumentFlow(directory.Child("loading"), argv[1]);
     WorkspaceRestoreFlow(directory.Child("flow"), argv[1]);
     ExternalHistoryFlow(directory.Child("external-history"), argv[1]);
     FileTreeHorizontalScroll(directory.Child("deep-tree"), argv[1]);

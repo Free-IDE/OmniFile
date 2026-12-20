@@ -185,6 +185,7 @@ struct DocumentTab {
 #endif
   State<std::shared_ptr<const SavedDocument>> saved;
   State<Entry> source_folder{Entry{}};
+  State<bool> loading{false};
   State<bool> saving{false};
   State<FindPanelState> find{FindPanelState{}};
   State<std::string> status{std::string{}};
@@ -208,7 +209,7 @@ struct DocumentTab {
     return content.Dirty(original ? original->content : nullptr);
   }
 
-  bool Busy() const { return saving.Get(); }
+  bool Busy() const { return loading.Get() || saving.Get(); }
   bool IsReadOnly() const { return comparison.Get() || (saved.Get() && saved.Get()->plugin_preview); }
 };
 
@@ -633,6 +634,7 @@ struct OpenFailure {
 struct OpenedDocument {
   std::shared_ptr<Workspace> owner;
   Tab tab;
+  bool placed = false;
 };
 
 using OpenResult = std::variant<OpenedDocument, OpenFailure>;
@@ -739,7 +741,7 @@ private:
   void Launch(bool uses_picker, std::function<Task<void>()> action, std::function<void(std::string)> failed = {}) const;
   Tab AddTab(std::string name, std::string text, std::shared_ptr<const SavedDocument> saved = {}, Entry source_folder = {}) const;
   std::optional<OpenedDocument> ActivateExisting(const Target& target, const Entry& source_folder) const;
-  Task<OpenResult> OpenTarget(Target target, const Entry& source_folder) const;
+  Task<OpenResult> OpenTarget(Target target, const Entry& source_folder, std::optional<DropHit> drop) const;
   Task<void> OpenTargets(std::vector<Target> targets, Entry source_folder = {}, std::string recent_id = {},
                          std::optional<DropHit> editor_drop = {}, bool allow_system = true) const;
   Task<void> OpenPicked(OpenRequest request) const;
@@ -1421,21 +1423,51 @@ Task<LoadedDocument> LoadDocument(Target target, const FolioState& folio) {
   co_return std::make_shared<const SavedDocument>(SavedDocument{target, TextSnapshot::Capture(std::move(*resolved.Value()))});
 }
 
-void SetRestoredDocument(const Tab& tab, std::shared_ptr<const SavedDocument> original, const Entry& folder) {
+void SetLoadedDocument(const Tab& tab, std::shared_ptr<const SavedDocument> original, const Entry& folder) {
   tab->content = DocumentContent(original->content);
   tab->saved = std::move(original);
   tab->source_folder = folder;
-  if (folder) tab->source_relative = tab->unresolved.Get()->relative;
+  if (folder && tab->unresolved.Get()) tab->source_relative = tab->unresolved.Get()->relative;
   tab->status = std::string{};
   tab->unresolved = std::nullopt;
 }
 
-Task<OpenResult> WorkbenchActions::OpenTarget(Target target, const Entry& source_folder) const {
+Task<OpenResult> WorkbenchActions::OpenTarget(Target target, const Entry& source_folder,
+                                                 std::optional<DropHit> drop) const {
   if (!target->identity) target->identity = co_await LocalIdentity(target->reference);
   if (auto opened = ActivateExisting(target, source_folder)) co_return *opened;
-  auto loaded = co_await LoadDocument(target, *folio);
-  if (auto* failure = std::get_if<OpenFailure>(&loaded)) co_return std::move(*failure);
-  if (auto opened = ActivateExisting(target, source_folder)) co_return *opened;
+  // Show the destination before file I/O. Keep the temporary tab out of session
+  // storage and restore the exact selection and split layout on failure.
+  const auto before = workspace->editors.Get();
+  const auto selected = workspace->selected.Get();
+  const auto tab = std::make_shared<DocumentTab>(++folio->next_document, target->Name(), std::string{}, nullptr);
+  tab->loading = true;
+  workspace->tabs.Update([&](auto& open) { open.push_back(tab); });
+  workspace->DockTab(tab, drop ? drop->area.editor : selected, drop ? drop->placement : DockPlacement::TabAfter);
+  const auto drawer = workspace->drawer_open.Get();
+  workspace->drawer_open = false;
+  const auto discard = [&] {
+    workspace->tabs.Update([&](auto& open) { std::erase(open, tab); });
+    workspace->editors = before;
+    workspace->selected = selected;
+    workspace->drawer_open = drawer;
+  };
+  LoadedDocument loaded;
+  try {
+    loaded = co_await LoadDocument(target, *folio);
+  } catch (...) {
+    discard();
+    throw;
+  }
+  if (auto* failure = std::get_if<OpenFailure>(&loaded)) {
+    discard();
+    co_return std::move(*failure);
+  }
+  if (auto opened = ActivateExisting(target, source_folder)) {
+    discard();
+    if (opened->owner == workspace) Select(opened->tab);
+    co_return *opened;
+  }
   const auto original = std::get<std::shared_ptr<const SavedDocument>>(std::move(loaded));
   if (const auto path = target->reference.AsFile()) {
     for (const auto& weak : folio->windows) {
@@ -1452,17 +1484,22 @@ Task<OpenResult> WorkbenchActions::OpenTarget(Target target, const Entry& source
       });
       if (match != tabs.end()) {
         const auto folder = owner == workspace ? source_folder : Entry{};
-        SetRestoredDocument(*match, original, folder);
-        if (folder) (*match)->source_relative.clear();
-        owner->SelectTab(*match);
+        const auto restored = *match;
+        discard();
+        SetLoadedDocument(restored, original, folder);
+        if (folder) restored->source_relative.clear();
+        owner->SelectTab(restored);
         owner->drawer_open = false;
         owner->window->Activate();
         folio->Persist(*owner, true);
-        co_return OpenedDocument{owner, *match};
+        co_return OpenedDocument{owner, restored};
       }
     }
   }
-  co_return OpenedDocument{workspace, AddTab(target->Name(), {}, original, source_folder)};
+  SetLoadedDocument(tab, original, source_folder);
+  tab->loading = false;
+  Select(tab);
+  co_return OpenedDocument{workspace, tab, drop.has_value()};
 }
 
 Task<void> WorkbenchActions::OpenTargets(std::vector<Target> targets, Entry source_folder, std::string recent_id,
@@ -1471,12 +1508,14 @@ Task<void> WorkbenchActions::OpenTargets(std::vector<Target> targets, Entry sour
   std::vector<OpenFailure> failures;
   for (const auto& target : targets) {
     try {
-      auto result = co_await OpenTarget(target, source_folder);
+      auto result = co_await OpenTarget(target, source_folder, editor_drop);
       if (auto* opened = std::get_if<OpenedDocument>(&result)) {
         last_owner = std::move(opened->owner);
         if (editor_drop && last_owner == workspace) {
-          workspace->DockTab(opened->tab, editor_drop->area.editor, editor_drop->placement);
-          Select(opened->tab);
+          if (!opened->placed) {
+            workspace->DockTab(opened->tab, editor_drop->area.editor, editor_drop->placement);
+            Select(opened->tab);
+          }
           editor_drop->area.editor = opened->tab->id;
           editor_drop->placement = DockPlacement::TabAfter;
         }
@@ -1696,7 +1735,7 @@ Task<void> WorkbenchActions::FillRestoredTab(Tab tab, Target target, Entry folde
     co_return;
   }
   if (auto* original = std::get_if<std::shared_ptr<const SavedDocument>>(&loaded)) {
-    SetRestoredDocument(tab, *original, folder);
+    SetLoadedDocument(tab, *original, folder);
     folio->Persist(*workspace);
   } else {
     const auto& failure = std::get<OpenFailure>(loaded);
@@ -3552,15 +3591,22 @@ View DocumentArea(WorkbenchActions actions) {
       const auto* group = desktop ? PanelGroup(tree, panel) : nullptr;
       const bool visible = desktop ? group && group->Selected() == panel : tab->id == selected;
       View page;
-      if (const auto& pending = tab->unresolved.Get()) {
-        const bool restoring = actions.workspace->restoring.Get();
+      if (tab->loading.Get() || (tab->unresolved.Get() && actions.workspace->restoring.Get())) {
+        page = Column{
+          Text(tab->Name(), TextRole::Title).LineLimit(1).Overflow(TextOverflow::Ellipsis),
+          ProgressBar().With(Frame{.width = 220.0F}).Key("document-loading-progress"),
+          Text(tab->loading.Get() ? l10n::file_loading : l10n::workspace_loading, TextRole::Label)
+              .With(Foreground(theme.colors.on_surface_variant)),
+        }.With(Grow(), Padding(18.0F), Spacing(12.0F), MainAlign(MainAxisAlignment::Center),
+               CrossAlign(CrossAxisAlignment::Center), ClipChildren()).Key("document-loading");
+      } else if (const auto& pending = tab->unresolved.Get()) {
         const bool needs_folder = std::ranges::any_of(
             actions.workspace->folders.Get(), [&](const Entry& folder) {
               return folder->id == pending->folder && folder->unresolved.Get();
             });
         page = Column {
-          Text(restoring ? l10n::workspace_loading : l10n::workspace_reconnect_file),
-          restoring ? View{} : Button(l10n::workspace_relocate)
+          Text(l10n::workspace_reconnect_file),
+          Button(l10n::workspace_relocate)
               .OnClick([actions, tab] { actions.RelocateTab(tab); })
               .With(Enabled(actions.Available() && (needs_folder ? actions.picker->CanOpenDirectories()
                                                                 : actions.picker->CanOpenFiles())),
