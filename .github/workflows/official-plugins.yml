@@ -41,6 +41,12 @@ jobs:
           target: ${{ matrix.target }}
           profile: html
 
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows'
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: official-plugins-static-md-${{ runner.arch }}-${{ hashFiles('.github/workflows/official-plugins.yml') }}
+
       - name: Install additional native dependencies
         run: |
           case "$RUNNER_OS" in
@@ -48,7 +54,10 @@ jobs:
             macOS)
               brew install nlohmann-json
               echo "NLOHMANN_JSON_INCLUDE_DIR=$(brew --prefix nlohmann-json)/include" >> "$GITHUB_ENV" ;;
-            Windows) vcpkg install expat:x64-windows-static-md libxml2:x64-windows-static-md ;;
+            Windows)
+              mkdir -p "$(cygpath -u "$RUNNER_TEMP")/vcpkg-cache"
+              export VCPKG_BINARY_SOURCES="clear;files,$RUNNER_TEMP\vcpkg-cache,readwrite"
+              vcpkg install expat:x64-windows-static-md libxml2:x64-windows-static-md ;;
           esac
 
       - name: Build and check native bundles against the release SDK
@@ -56,14 +65,15 @@ jobs:
           FREEIDE_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          while read -r repo revision plugin; do
+          while read -r repo revision plugin <&3; do
+            [[ "$plugin" =~ ^[a-z0-9-]+$ ]] || exit 1
             # The LeetCode file writer uses POSIX APIs.
             if [[ "$RUNNER_OS" == Windows && "$plugin" == omnifile-leetcode ]]; then continue; fi
             git init -q "$repo"
             git -C "$repo" fetch --no-tags --depth=1 "https://github.com/Free-IDE/$repo.git" "$revision"
             git -C "$repo" checkout -q --detach "$revision"
             bash .github/scripts/package_plugin.sh "$plugin" "$repo" host
-          done < .github/official-plugins.lock
+          done 3< .github/official-plugins.lock
           bash .github/scripts/package_plugin.sh freeide-html-preview host/plugins/html_preview host
 
       - uses: actions/upload-artifact@v4
