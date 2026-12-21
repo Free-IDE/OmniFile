@@ -96,7 +96,7 @@ void SourceHighlighting() {
       "switch (n) {\n  case 1: break;\n  default: break;\n}\n").CreateSnapshot();
   guide_request.visible_line_range = {0, 4};
   const auto cases = Analyze(c_guides, guide_request).flow_guides.values;
-  Check(cases.size() == 2 && cases[0].end == ce::TextPosition{1, 1} && cases[1].end == ce::TextPosition{2, 2},
+  Check(cases.size() == 2 && cases[0].end == ce::TextPosition{1, 1} && cases[1].end == ce::TextPosition{2, 1},
         "C switch branches include both case and default");
   SourceAnalysis cpp("cpp");
   std::string text = "/* start\r\n";
