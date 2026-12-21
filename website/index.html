@@ -17,6 +17,7 @@
       <a href="#about">关于</a>
       <a href="#formats">文件与预览</a>
       <a href="#downloads">下载</a>
+      <a href="#plugins">插件</a>
       <a href="#repositories">Linux 软件源</a>
       <a href="https://github.com/@REPOSITORY@">GitHub</a>
     </nav>
@@ -47,7 +48,12 @@
       <p>@STATUS@</p>
       @DOWNLOADS@
       <p><a href="https://github.com/@REPOSITORY@/releases">全部版本与发行说明</a> · <a href="https://github.com/@REPOSITORY@/actions/workflows/ci.yml">查看构建结果</a></p>
-      <p>桌面构建目标为 Windows x86_64、Linux 和 macOS 的 x86_64 与 ARM64。请按系统和处理器选择文件，实际可用版本以上方列表为准。macOS 构建未经 Developer ID 签名与公证。Android、iOS 和 Web 仍属实验性目标。</p>
+      <p>桌面构建目标为 Windows x86_64、Linux 和 macOS 的 x86_64 与 ARM64。请按系统和处理器选择文件，实际可用版本以上方列表为准。macOS 构建未经 Developer ID 签名与公证。Web 构建仍处于实验阶段。</p>
+    </section>
+    <section id="plugins">
+      <h2>官方桌面插件</h2>
+      @PLUGINS@
+      <p>下载后请核对校验值，再打开「设置 → 插件 → 安装插件」选择 <code>.hpk</code> 文件。原生插件与应用共享权限，请确认来源后再安装。<a href="https://github.com/@REPOSITORY@/blob/main/docs/plugins.md">查看安装指南</a></p>
     </section>
     <section id="repositories">
       <h2>Linux 软件源</h2>

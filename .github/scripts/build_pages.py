@@ -28,8 +28,6 @@ LABELS = {
     "linux-x86_64.rpm": "Fedora / RPM x86_64 · rpm",
     "macos-arm64.dmg": "macOS arm64 · DMG 镜像",
     "macos-arm64.tar.xz": "macOS arm64 · 归档 (tar.xz)",
-    "android-arm64.apk": "Android arm64 · APK",
-    "ios-arm64-unsigned.ipa": "iOS arm64 · 未签名 IPA（需自行签名）",
 }
 
 
@@ -78,7 +76,7 @@ def download_assets(repository, release, destination, names):
 
 
 def collect_releases(repository, releases, directory):
-    """Download only repository packages; leave large portable/mobile binaries on Releases."""
+    """Download only repository packages; leave large portable binaries on Releases."""
     selected = stable_releases(releases)
     for release in selected:
         version = release["tag_name"][1:]
@@ -112,7 +110,39 @@ def collect_releases(repository, releases, directory):
     return selected
 
 
-def render_site(repository, base_url, releases, output, fingerprint):
+PLUGIN_LABELS = {
+    "omnifile-leetcode.hpk": "LeetCode · 刷题、运行与提交",
+    "freeide-git.hpk": "Git · 提交记录与差异对照",
+    "freeide-markdown-preview.hpk": "Markdown · 实时预览",
+    "freeide-html-preview.hpk": "HTML · 静态网页预览",
+    "omnifile-svg.hpk": "SVG · 预览与配色",
+    "freeide-material-icon.hpk": "Material · 文件图标",
+    "everforest.hpk": "Everforest · 浅色与深色主题",
+}
+
+
+def plugin_downloads(repository, app_tag, releases):
+    tag = f"plugins-{app_tag}"
+    release = next((r for r in releases if r["tag_name"] == tag
+                    and not r.get("draft") and not r.get("prerelease")), None)
+    if not release:
+        return ""
+    names = {a["name"] for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
+    if not (set(PLUGIN_LABELS) | {"SHA256SUMS"}) <= names:
+        raise ValueError(f"Incomplete plugin release: {tag}")
+    root = f"https://github.com/{repository}/releases/download/{tag}"
+    cards = []
+    for name, title in PLUGIN_LABELS.items():
+        systems = "Linux、macOS" if name == "omnifile-leetcode.hpk" else "Windows、Linux、macOS"
+        cards.append(f'<li><a href="{root}/{name}">{title}<span>{systems}</span></a></li>')
+    return (f'<p>适用于 OmniFile {app_tag}。每个 HPK 包含所列系统的多个架构。'
+            'Linux 和 macOS 支持 x86_64 与 ARM64，Windows 支持 x86_64。</p>'
+            '<ul class="downloads">' + "".join(cards) + '</ul>'
+            f'<p><a href="{root}/SHA256SUMS">插件 SHA256 校验清单</a> · '
+            f'<a href="https://github.com/{repository}/releases/tag/{tag}">插件版本与许可</a></p>')
+
+
+def render_site(repository, base_url, releases, output, fingerprint, plugins=""):
     source = Path(__file__).resolve().parents[2]
     shutil.copy2(source / "website" / "style.css", output / "style.css")
     shutil.copy2(source / "platform" / "web" / "favicon.svg", output / "icon.svg")
@@ -154,6 +184,7 @@ def render_site(repository, base_url, releases, output, fingerprint):
         .replace("@REPOSITORY@", html.escape(repository, quote=True))
         .replace("@STATUS@", html.escape(status))
         .replace("@DOWNLOADS@", downloads_html)
+        .replace("@PLUGINS@", plugins)
         .replace("@REPOSITORY_INSTALLATION@", installation.rstrip())
     )
     (output / "index.html").write_text(rendered, encoding="utf-8")
@@ -216,7 +247,8 @@ def main():
         )
     else:
         print("::notice::Signed repositories require a signing key and stable Linux packages.")
-    render_site(args.repository, args.base_url, selected, output, fingerprint if has_native_packages else "")
+    plugins = plugin_downloads(args.repository, selected[0]["tag_name"], releases_json) if selected else ""
+    render_site(args.repository, args.base_url, selected, output, fingerprint if has_native_packages else "", plugins)
 
 
 if __name__ == "__main__":

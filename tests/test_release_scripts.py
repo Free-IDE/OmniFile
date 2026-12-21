@@ -247,6 +247,21 @@ class ReleaseScriptsTest(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         build_repositories.check_payload_paths([members[0], self.payload()[1]], package)
 
+    def test_plugins_require_matching_public_complete_desktop_release(self):
+        tag = "v0.2.0"
+        repo = "Free-IDE/OmniFile"
+        assets = [{"name": name, "size": 100, "state": "uploaded"}
+                  for name in [*build_pages.PLUGIN_LABELS, "SHA256SUMS"]]
+        release = {"tag_name": "plugins-v0.2.0", "assets": assets}
+        links = build_pages.plugin_downloads(repo, tag, [release])
+        self.assertEqual(links.count('.hpk"'), 7)
+        self.assertIn('omnifile-leetcode.hpk">LeetCode · 刷题、运行与提交<span>Linux、macOS</span>', links)
+        for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "plugins-v0.1.0"}):
+            self.assertEqual(build_pages.plugin_downloads(repo, tag, [release | change]), "")
+        assets[-1]["size"] = 0
+        with self.assertRaisesRegex(ValueError, "Incomplete plugin release"):
+            build_pages.plugin_downloads(repo, tag, [release])
+
     def test_render_site_empty_releases(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
