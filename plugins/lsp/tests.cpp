@@ -14,6 +14,11 @@ int main(int argc,char** argv) {
     const auto cpp_profile=Match(argv[1],argv[2],path.parent_path()/(std::string("sample")+extension));
     if (!cpp_profile || cpp_profile->server!="clangd" || cpp_profile->language!="cpp") return 9;
   }
+  const auto builtin_cpp=Match({}, {}, path.parent_path()/"sample.cpp", true);
+  const auto builtin_c=Match({}, {}, path.parent_path()/"sample.c", true);
+  const auto no_builtin=Match({}, {}, path.parent_path()/"sample.rs", true);
+  if (!builtin_cpp || builtin_cpp->server!="clangd" || builtin_cpp->language!="cpp" ||
+      !builtin_c || builtin_c->language!="c" || no_builtin) return 13;
   const auto root = path.parent_path() / "profile-test";
   const auto source = root / "src" / "foo.cpp";
   fs::create_directories(source.parent_path());

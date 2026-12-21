@@ -12,6 +12,7 @@ struct Profile {
   std::string server, language;
   std::vector<std::string> args, markers;
 };
-std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom, const fs::path& path);
+std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom, const fs::path& path,
+                             bool include_builtin = false);
 fp::LanguageServerOptions Options(const Profile& profile, const fs::path& path);
 } // namespace language

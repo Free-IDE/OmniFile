@@ -23,7 +23,7 @@ fs::path Root(fs::path path, const Profile& profile) {
 } // namespace
 
 std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom,
-                             const fs::path& path) {
+                             const fs::path& path, bool include_builtin) {
   if (!path.is_absolute()) return {};
   // Only installed profiles are trusted. Never load launch commands from a workspace.
   for (const auto& directory : {custom, defaults}) {
@@ -54,6 +54,20 @@ std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom,
           return p;
         }
       } catch (const std::exception&) { continue; }
+    }
+  }
+  if (include_builtin) {
+    const auto extension = Utf8(path.extension());
+    if (extension == ".c") {
+      return Profile{"clangd", "c", {"--background-index=false", "--clang-tidy=false",
+          "--log=error", "-j=2"}, {"compile_commands.json", "compile_flags.txt",
+          "CMakeLists.txt", ".git"}};
+    }
+    if (extension == ".cc" || extension == ".cpp" || extension == ".cxx" ||
+        extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx") {
+      return Profile{"clangd", "cpp", {"--background-index=false", "--clang-tidy=false",
+          "--log=error", "-j=2"}, {"compile_commands.json", "compile_flags.txt",
+          "CMakeLists.txt", ".git"}};
     }
   }
   return {};

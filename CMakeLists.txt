@@ -247,6 +247,21 @@ if(NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     add_subdirectory(plugins/terminal)
     target_link_libraries(${PROJECT_NAME} PRIVATE freeide_builtin_terminal)
     target_compile_definitions(${PROJECT_NAME} PRIVATE FREEIDE_HAS_BUILTIN_TERMINAL=1)
+    if (HUXERUI_CODEEDITOR_BUILD_LSP AND TARGET HuxerUI::CodeEditorLSP)
+        add_library(freeide_builtin_lsp STATIC plugins/lsp/plugin.cpp plugins/lsp/profile.cpp)
+        target_compile_features(freeide_builtin_lsp PRIVATE cxx_std_20)
+        target_compile_definitions(freeide_builtin_lsp PRIVATE FREEIDE_LSP_BUILTIN=1)
+        target_include_directories(freeide_builtin_lsp PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugins/lsp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugin-sdk"
+        )
+        target_link_libraries(freeide_builtin_lsp PRIVATE
+            HuxerUI::CodeEditor HuxerUI::CodeEditorLSP HuxerUI::PluginKit
+            nlohmann_json::nlohmann_json)
+        set_target_properties(freeide_builtin_lsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        target_link_libraries(${PROJECT_NAME} PRIVATE freeide_builtin_lsp)
+        target_compile_definitions(${PROJECT_NAME} PRIVATE FREEIDE_HAS_BUILTIN_LSP=1)
+    endif ()
     target_compile_definitions(${PROJECT_NAME} PRIVATE FREEIDE_APP_VERSION="${PROJECT_VERSION}")
     target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/bigobj>)
     target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json SweetLine::sweetline_static)

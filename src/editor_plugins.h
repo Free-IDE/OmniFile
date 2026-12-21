@@ -38,6 +38,7 @@ private:
   class Session;
   struct CaretOverrides;
   std::shared_ptr<CaretOverrides> caret_;
+  std::vector<std::shared_ptr<freeide::plugins::EditorExtension>> builtins_;
   std::vector<std::shared_ptr<Session>> sessions_;
   std::vector<std::shared_ptr<EditorHandle>> handles_;
 };

@@ -1,17 +1,27 @@
 #include "profile.h"
+#ifdef FREEIDE_LSP_BUILTIN
+#include "builtin.h"
+#else
 #include <huxerui/pluginkit/plugin.h>
+#endif
 #include <huxerui/file.h>
 #include <string_view>
 
 namespace language {
+#ifndef FREEIDE_LSP_BUILTIN
 namespace hpk = huxerui::pluginkit;
 static_assert(std::string_view(EXPECTED_ABI)==hpk::detail::CppAbi);
+#endif
 
 class Extension final : public fp::EditorExtension {
  public:
+#ifndef FREEIDE_LSP_BUILTIN
   explicit Extension(const hpk::PluginContext& context)
       : defaults_(fs::u8path(context.BundleDirectory().Path())/"plugin.json"),
         custom_(fs::u8path(context.DataDirectory().Path())/"languages") {}
+#else
+  Extension() = default;
+#endif
   void Attach(std::shared_ptr<fp::EditorSession> session) override {
     const auto* tools = dynamic_cast<fp::EditorTools*>(session.get());
     service_ = dynamic_cast<fp::EditorLanguageServer*>(session.get());
@@ -19,7 +29,13 @@ class Extension final : public fp::EditorExtension {
     if (!tools || session_->ReadOnly()) return;
     const auto path = fs::u8path(tools->Path());
     current_uri_ = huxerui::File(tools->Path()).ToUri().ToString();
-    const auto profile = Match(defaults_, custom_, path);
+    const auto profile = Match(defaults_, custom_, path,
+#ifdef FREEIDE_LSP_BUILTIN
+        true
+#else
+        false
+#endif
+    );
     if (!profile) return;
     if (!service_ || !service_->StartLanguageServer(Options(*profile, path))) {
       session_->PublishStatus({.id="activity", .text="LSP", .tooltip="Requires an OmniFile host with CodeEditor LSP",
@@ -77,6 +93,13 @@ class Extension final : public fp::EditorExtension {
   std::shared_ptr<fp::EditorSession> session_;
   fp::EditorLanguageServer* service_ = nullptr;
 };
+#ifdef FREEIDE_LSP_BUILTIN
+std::shared_ptr<fp::EditorExtension> CreateBuiltinExtension() {
+  return std::make_shared<Extension>();
+}
+#else
 constexpr auto factory=hpk::BindExtension<fp::EditorExtension,Extension>(fp::EditorExtensions);
 } // namespace language
 HPK_EXPORT_PLUGIN(nullptr,nullptr,language::factory)
+#endif
+} // namespace language

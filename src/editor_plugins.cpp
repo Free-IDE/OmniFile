@@ -1,6 +1,9 @@
 #include "editor_plugins.h"
 
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+#include "../plugins/lsp/builtin.h"
+#endif
 #include <freeide_editor.h>
 #include <huxerui/codeeditor/lsp.h>
 #include <chrono>
@@ -487,8 +490,25 @@ private:
 
 EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor, std::string path)
     : caret_(std::make_shared<CaretOverrides>()) {
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  {
+    auto candidate = language::CreateBuiltinExtension();
+    auto session = std::make_shared<Session>(editor, "omnifile.lsp", std::weak_ptr<EditorHandle>{}, caret_, path);
+    try {
+      candidate->Attach(session);
+      builtins_.push_back(std::move(candidate));
+      sessions_.push_back(std::move(session));
+    } catch (...) {
+      session->Invalidate();
+      try { candidate->Detach(); } catch (...) {}
+    }
+  }
+#endif
   auto candidates = plugins->CreateEditorExtensions();
   for (auto& [package, candidate] : candidates) {
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+    if (package == "omnifile.lsp") continue;
+#endif
     auto session = std::make_shared<Session>(editor, package, candidate, caret_, path);
     try {
       (*candidate)->Attach(session);
@@ -509,6 +529,10 @@ void EditorPluginMount::Changed(const ce::TextChangedEvent& change) {
 EditorPluginMount::~EditorPluginMount() { Detach(); }
 void EditorPluginMount::Detach() {
   for (const auto& session : sessions_) session->Invalidate();
+  for (auto& extension : builtins_) {
+    try { extension->Detach(); } catch (...) {}
+  }
+  builtins_.clear();
   for (auto& handle : handles_) {
     try { (*handle)->Detach(); } catch (...) {}
   }
@@ -520,6 +544,10 @@ void EditorPluginMount::CancelCompletion() {
 bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
   if (event.type == huxerui::KeyEventType::Down && (event.key == huxerui::Key::Escape || event.key == huxerui::Key::Space))
     CancelCompletion();
+  for (const auto& extension : builtins_) {
+    try { if (extension->HandleKey(event)) return true; }
+    catch (...) { Detach(); return false; }
+  }
   for (const auto& handle : handles_) {
     try { if ((*handle)->HandleKey(event)) return true; }
     catch (...) { Detach(); return false; }
@@ -527,12 +555,22 @@ bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
   return false;
 }
 void EditorPluginMount::Hover(std::optional<fp::EditorPosition> position) {
+  for (const auto& extension : builtins_) {
+    try { extension->HandleHover(position); }
+    catch (...) { Detach(); return; }
+  }
   for (const auto& handle : handles_) {
     try { (*handle)->HandleHover(position); }
     catch (...) { Detach(); return; }
   }
 }
 std::string EditorPluginMount::Status() const {
+  for (const auto& extension : builtins_) {
+    try {
+      const auto status = extension->Status();
+      if (!status.empty()) return status;
+    } catch (...) {}
+  }
   for (const auto& handle : handles_) {
     try { return (*handle)->Status(); } catch (...) {}
   }
