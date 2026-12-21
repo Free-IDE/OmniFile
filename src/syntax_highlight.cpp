@@ -132,6 +132,15 @@ SyntaxHighlighter CompileBuiltin(const SyntaxProfile& profile) {
       compiled->engine.compileJson(std::string(dep.syntax));
     }
   }
+  if (id == "c" || id == "cpp") {
+    // SweetLine ships brace scopes without branch keywords for C and C++.
+    auto json = nlohmann::json::parse(profile.syntax);
+    auto& branches = json.at("scopeRules").at("rules").at(0)["branches"];
+    branches = {"if", "else", "case", "default"};
+    if (id == "cpp") branches.push_back("catch");
+    compiled->syntax = compiled->engine.compileJson(json.dump());
+    return compiled;
+  }
   if (id != "markdown") {
     compiled->syntax = compiled->engine.compileJson(std::string(profile.syntax));
     return compiled;
@@ -286,7 +295,7 @@ struct SourceAnalysis::State {
       for (const auto& branch : guide.branches) {
         if (branch.line < guide.start_line || branch.line > guide.end_line || branch.column < 0) continue;
         result.flow_guides.values.push_back(
-            {{start_line, column}, {static_cast<std::size_t>(branch.line), static_cast<std::size_t>(branch.column)}});
+            {{start_line, column}, {static_cast<std::size_t>(branch.line), static_cast<std::size_t>(branch.column > 0 ? branch.column - 1 : 0)}});
       }
     }
 

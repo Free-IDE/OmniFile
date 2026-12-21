@@ -74,19 +74,31 @@ void SourceHighlighting() {
   const auto runs = HighlightCodeBlock("py", block, true);
   Check(std::ranges::any_of(runs, [&](const auto& t) { return block.substr(t.offset, t.length) == "print"; }) &&
         HighlightCodeBlock("unlisted", block, false).empty(), "Preview uses UTF-8 offsets and plain text fallback");
-  SourceAnalysis cpp("cpp");
+  SourceAnalysis guides("cpp");
   ce::DecorationContext guide_request;
   guide_request.document = ce::Document(
       "void f() {\n  if (ready) {\n    run();\n  } else {\n    wait();\n  }\n\n  finish();\n}\n").CreateSnapshot();
   guide_request.visible_line_range = {0, 9};
-  const auto guide_result = Analyze(cpp, guide_request);
+  const auto guide_result = Analyze(guides, guide_request);
   Check(guide_result.indent_guides.mode == ce::ApplyMode::ReplaceAll &&
         !guide_result.indent_guides.values.empty(), "Indent guides follow nested C++ scopes");
   Check(guide_result.flow_guides.mode == ce::ApplyMode::ReplaceAll &&
-        !guide_result.flow_guides.values.empty(), "Flow guides connect branch points into the scope tree");
+        std::ranges::any_of(guide_result.flow_guides.values, [](const auto& guide) {
+          return guide.start.line == 0 && guide.end == ce::TextPosition{1, 1};
+        }) && std::ranges::any_of(guide_result.flow_guides.values, [](const auto& guide) {
+          return guide.start.line == 0 && guide.end == ce::TextPosition{3, 3};
+        }), "C++ if and else connect to the containing scope");
   Check(guide_result.separator_guides.mode == ce::ApplyMode::ReplaceAll &&
         guide_result.separator_guides.values.size() == 1 && guide_result.separator_guides.values.front().line == 6,
         "A blank-line gap between code blocks gets one separator guide");
+  SourceAnalysis c_guides("c");
+  guide_request.document = ce::Document(
+      "switch (n) {\n  case 1: break;\n  default: break;\n}\n").CreateSnapshot();
+  guide_request.visible_line_range = {0, 4};
+  const auto cases = Analyze(c_guides, guide_request).flow_guides.values;
+  Check(cases.size() == 2 && cases[0].end == ce::TextPosition{1, 1} && cases[1].end == ce::TextPosition{2, 2},
+        "C switch branches include both case and default");
+  SourceAnalysis cpp("cpp");
   std::string text = "/* start\r\n";
   for (int i = 0; i < 80; ++i) text += "int value = 42;\r\n";
   text += "*/\r\nint x; //" + std::string(100000, 'x') + "\r\nint value = 42;";
