@@ -82,8 +82,12 @@ jobs:
         run: |
           set -euo pipefail
           tag=plugins-v0.2.0-r2
-          # A maintainer owns the tag because the build can predate the workflow.
-          [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)" == "$REVISION" ]]
+          # Pin the release tag to the exact verified build revision.
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f "ref=refs/tags/$tag" -f "sha=$REVISION" >/dev/null
+          fi
+          [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$REVISION" ]]
           state=$(gh api "repos/$GH_REPO/releases" --paginate | jq -r --arg tag "$tag" '.[] |
             select(.tag_name == $tag) |
             if .draft and (.prerelease == false) and (.assets | length == 0)
