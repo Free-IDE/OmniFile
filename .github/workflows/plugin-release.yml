@@ -52,6 +52,8 @@ jobs:
           ref: 973979548154ceeb0459d168f1da944f171eadf5
           path: kit
           persist-credentials: false
+      - name: Install Linux runtime libraries for the native hpk tool
+        run: bash .github/scripts/setup_linux.sh plugin
       - name: Verify all 34 payloads and bundle by plugin
         run: |
           python3 .github/scripts/bundle_desktop_plugins.py kit/prebuilt/hpk/linux-x86_64-gnu/hpk packages dist
