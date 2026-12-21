@@ -2,6 +2,9 @@
 
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
 #include <freeide_editor.h>
+#include <huxerui/codeeditor/lsp.h>
+#include <chrono>
+#include <cctype>
 #include <huxerui/huxerui.h>
 #include <algorithm>
 #include <map>
@@ -24,7 +27,8 @@ struct EditorPluginMount::CaretOverrides {
   huxerui::State<ce::CaretShape> effective{ce::CaretShape::Bar};
 };
 
-class EditorPluginMount::Session final : public fp::EditorSession, public fp::EditorTools,
+class EditorPluginMount::Session final : public fp::EditorSession, public fp::EditorTools, public fp::EditorServiceStatus,
+    public fp::EditorLanguageServer,
     public std::enable_shared_from_this<Session> {
 public:
   Session(ce::EditorController editor, std::string package, std::weak_ptr<EditorHandle> handle,
@@ -41,6 +45,15 @@ public:
     if (alive_) observer_ = std::move(observer);
   }
   void Changed(const ce::TextChangedEvent& event) {
+    if (binding_) {
+      try {
+        binding_->OnTextChanged(event);
+        ScheduleCompletion(event);
+      } catch (const std::exception& error) {
+        StopServer();
+        report_(Phase::Failed, error.what());
+      }
+    }
     ++revision_;
     if (issues_) ClearIssues();
     if (!observer_) return;
@@ -154,10 +167,52 @@ public:
     RefreshStatuses();
     return true;
   }
+  bool StartLanguageServer(fp::LanguageServerOptions options) override {
+    if (ReadOnly() || path_.empty() || server_ || options.language.empty() ||
+        options.executable.empty() || options.executable.size() > 128) return false;
+    if (!PublishStatus({.id="activity", .text="LSP", .tooltip="Language Server Protocol · Ctrl+Space",
+                        .side=fp::StatusBarSide::Right, .activate=[this] {
+                          if (client_) StopServer();
+                          else StartServer();
+                        }})) return false;
+    server_ = std::move(options);
+    StartServer();
+    return true;
+  }
+  void CancelCompletion() { completion_.Cancel(); }
+  Report TrackService(std::string id, std::string name) override {
+    if (!Alive() || !items_.contains(id) || name.empty() || name.size() > 128) return {};
+    auto& track = services_[id];
+    track.state = StatusService{name};
+    const auto generation = ++generation_;
+    track.generation = generation;
+    RefreshStatuses();
+    // A late server reply must not change the status of a restarted service.
+    return [weak = weak_from_this(), ui = ui_, id, generation](Phase phase, std::string detail) {
+      if (detail.size() > 512) detail.clear();
+      ui.Post([weak, id, generation, phase, detail = std::move(detail)] {
+        const auto self = weak.lock();
+        if (!self || !self->Alive()) return;
+        auto found = self->services_.find(id);
+        if (found == self->services_.end() || found->second.generation != generation) return;
+        auto& state = found->second.state;
+        auto value = state.Get();
+        switch (phase) {
+          case Phase::Loading: value.phase = StatusService::Phase::Loading; break;
+          case Phase::Running: value.phase = StatusService::Phase::Running; break;
+          case Phase::Stopped: value.phase = StatusService::Phase::Stopped; break;
+          case Phase::Failed: value.phase = StatusService::Phase::Failed; break;
+        }
+        value.detail = detail;
+        state = std::move(value);
+      });
+    };
+  }
   bool RemoveStatus(std::string_view id) override {
     if (!Alive() || !fp::detail::IsIdentity(id)) return false;
     const auto found = items_.find(id);
     if (found == items_.end()) return false;
+    services_.erase(found->first);
     items_.erase(found);
     RefreshStatuses();
     return true;
@@ -183,6 +238,7 @@ public:
   }
   void Invalidate() {
     if (!alive_) return;
+    StopServer();
     observer_ = {};
     ClearIssues();
     if (presented_) editor_.DismissCompletion();
@@ -196,12 +252,89 @@ public:
       caret_->effective = shape;
     }
     // Destroy plugin callbacks while the mount still owns the extension handle.
+    services_.clear();
     items_.clear();
     status_items_.clear();
     ++status_revision_;
   }
   bool InputEnabled() const { return input_enabled_.Get(); }
 private:
+  void StartServer() {
+    report_ = TrackService("activity", server_->executable);
+    if (!report_) return;
+    ce::LspClientOptions options;
+    options.executable = server_->executable;
+    options.arguments = server_->arguments;
+    if (!server_->root.empty()) options.root_uri = huxerui::File(server_->root).ToUri();
+    options.max_document_bytes = 0;
+    client_ = std::make_shared<ce::LspClient>(std::move(options));
+    service_task_ = ui_.Launch([self = shared_from_this(), client = client_]() -> huxerui::Task<void> {
+      try {
+        co_await client->StartAsync();
+        if (self->client_ != client) co_return;
+        self->binding_.emplace(*client, self->editor_);
+        if (!self->binding_->OpenDocument(huxerui::File(self->path_).ToUri(), self->server_->language)) {
+          throw std::runtime_error("Cannot open this document with the language server");
+        }
+        // The binding exposes diagnostics by reference without a change callback.
+        // Only publish changes to the panel, independently of the input path.
+        // clangd initializes before it has read the file. Keep the spinner until
+        // it publishes the first diagnostics, including a clean (empty) result.
+        const bool wait_for_diagnostics = self->server_->executable == "clangd" || self->server_->executable == "clangd.exe";
+        std::optional<std::string> last;
+        while (self->binding_->IsOpen()) {
+          const auto& issues = self->binding_->GetDiagnostics();
+          const std::string_view detail = issues.empty() ? std::string_view{} : issues.front().message;
+          if ((!wait_for_diagnostics || self->binding_->HasPublishedDiagnostics()) && (!last || *last != detail)) {
+            last = detail;
+            self->report_(Phase::Running, *last);
+          }
+          co_await huxerui::Delay(std::chrono::milliseconds(250));
+        }
+        throw std::runtime_error("Language server disconnected");
+      } catch (const std::exception& error) {
+        if (self->client_ != client) co_return;
+        self->completion_.Cancel();
+        self->binding_.reset();
+        self->client_.reset();
+        self->report_(Phase::Failed, error.what());
+      }
+    });
+  }
+  void StopServer() {
+    completion_.Cancel();
+    service_task_.Cancel();
+    binding_.reset();
+    if (!client_) return;
+    report_(Phase::Stopped, {});
+    ui_.Launch([client = std::exchange(client_, {})]() -> huxerui::Task<void> {
+      try { co_await client->StopAsync(); }
+      catch (const std::exception&) { /* The client closes a disconnected transport on destruction. */ }
+    });
+  }
+  void ScheduleCompletion(const ce::TextChangedEvent& event) {
+    completion_.Cancel();
+    if (event.changes.size() != 1 || editor_.IsComposing() ||
+        event.kind == ce::TextChangeKind::UNDO || event.kind == ce::TextChangeKind::REDO ||
+        (event.source != ce::EditorActionSource::KEYBOARD && event.source != ce::EditorActionSource::IME)) return;
+    // CodeEditor handles server trigger characters and Ctrl+Space. Also offer
+    // completion after a pause when typing an ordinary identifier.
+    const auto& change = event.changes.front();
+    const auto& text = change.new_text;
+    if (text.empty() || text.size() > 4) return;
+    // The editor supplies valid UTF-8. Only a single scalar can start the idle timer.
+    const auto first = static_cast<unsigned char>(text.front());
+    if (first < 0x80 && first != '_' && !std::isalnum(first)) return;
+    if (text.size() != (first < 0x80 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4)) return;
+    auto expected = change.range.start;
+    expected.column += text.size() == 4 ? 2 : 1;
+    completion_ = ui_.Launch([weak = weak_from_this(), expected]() -> huxerui::Task<void> {
+      co_await huxerui::Delay(std::chrono::milliseconds(180));
+      const auto self = weak.lock();
+      if (self && self->binding_ && self->binding_->IsOpen() && self->editor_.GetCursorPosition() == expected)
+        self->editor_.TriggerCompletionIfIdle();
+    });
+  }
   bool ApplyCaretShape(ce::CaretShape shape) {
     const auto handle = editor_.GetSettings();
     auto settings = handle ? handle->Get() : std::nullopt;
@@ -214,12 +347,13 @@ private:
     for (const auto& [id, item] : items_) {
       // Copy data fields individually: plugin callbacks never escape this session.
       EditorStatusItem entry{package_ + ":" + id, item.text, item.tooltip, item.icon,
-          item.side, item.priority, item.enabled, {}};
+          item.side == fp::StatusBarSide::Right, item.priority, item.enabled, {}};
+      if (auto service = services_.find(id); service != services_.end()) entry.service = service->second.state;
       if (item.activate) entry.activate = [weak = weak_from_this(), id] {
         if (const auto session = weak.lock()) session->Activate(id);
       };
       for (const auto& action : item.actions) {
-        fp::StatusAction wrapped{action.id, action.text, action.enabled, action.checked, {}};
+        StatusBarAction wrapped{action.id, action.text, action.enabled, action.checked, {}};
         if (action.activate) wrapped.activate = [weak = weak_from_this(), id, action_id = action.id] {
           if (const auto session = weak.lock()) session->ActivateAction(id, action_id);
         };
@@ -262,10 +396,21 @@ private:
   std::weak_ptr<EditorHandle> handle_;
   std::map<std::string, fp::StatusItem, std::less<>> items_;
   std::shared_ptr<CaretOverrides> caret_;
+  struct ServiceTrack {
+    huxerui::State<StatusService> state{StatusService{}};
+    std::uint64_t generation = 0;
+  };
+  std::map<std::string, ServiceTrack> services_;
+  std::uint64_t generation_ = 0;
   std::vector<EditorStatusItem> status_items_;
   huxerui::State<std::uint64_t> status_revision_{0};
   std::string path_;
   huxerui::TaskScope ui_;
+  std::optional<fp::LanguageServerOptions> server_;
+  std::shared_ptr<ce::LspClient> client_;
+  std::optional<ce::LspEditorBinding> binding_;
+  huxerui::TaskHandle service_task_, completion_;
+  Report report_;
   Observer observer_;
   std::uint64_t revision_ = 0;
   bool issues_ = false, presented_ = false;
@@ -303,7 +448,12 @@ void EditorPluginMount::Detach() {
   }
   handles_.clear();
 }
+void EditorPluginMount::CancelCompletion() {
+  for (const auto& session : sessions_) session->CancelCompletion();
+}
 bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
+  if (event.type == huxerui::KeyEventType::Down && (event.key == huxerui::Key::Escape || event.key == huxerui::Key::Space))
+    CancelCompletion();
   for (const auto& handle : handles_) {
     try { if ((*handle)->HandleKey(event)) return true; }
     catch (...) { Detach(); return false; }
@@ -324,7 +474,7 @@ std::vector<EditorStatusItem> EditorPluginMount::StatusItems() const {
         std::make_move_iterator(published.end()));
   }
   std::sort(entries.begin(), entries.end(), [](const auto& left, const auto& right) {
-    if (left.side != right.side) return left.side < right.side;
+    if (left.right != right.right) return left.right < right.right;
     if (left.priority != right.priority) return left.priority > right.priority;
     return left.id < right.id;
   });

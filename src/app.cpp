@@ -483,13 +483,7 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
       };
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
       if (const auto instance = mount.Get()) {
-        for (const auto& item : instance->StatusItems()) {
-          items.push_back({item.id, item.text, item.tooltip, item.icon,
-              item.side == freeide::plugins::StatusBarSide::Right, item.priority, item.enabled, item.activate});
-          for (const auto& action : item.actions) {
-            items.back().actions.push_back({action.id, action.text, action.enabled, action.checked, action.activate});
-          }
-        }
+        for (auto& item : instance->StatusItems()) items.push_back(std::move(item));
       }
 #endif
       return items;
@@ -538,7 +532,10 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
 #endif
         })
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
-        .On<ViewEvents::FocusChanged>([editor_focused](bool focused) { editor_focused = focused; })
+        .On<ViewEvents::FocusChanged>([editor_focused, mount](bool focused) {
+          editor_focused = focused;
+          if (!focused && mount.Get()) mount.Get()->CancelCompletion();
+        })
         .On<ViewEvents::KeyIntercept>([=](const KeyEvent& event) {
           if (const auto instance = mount.Get(); instance && options.active && options.available) {
             if (event.type == KeyEventType::Down && (event.modifiers.control || event.modifiers.meta) &&

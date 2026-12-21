@@ -42,6 +42,8 @@ def check(source, temporary):
     assert "bool text_input_enabled = true;" in model.read_text(encoding="utf-8")
     assert "bool CancelComposition() const;" in controller.read_text(encoding="utf-8")
     assert "bool IsComposing() const;" in controller.read_text(encoding="utf-8")
+    assert "bool TriggerCompletionIfIdle() const;" in controller.read_text(encoding="utf-8")
+    assert "bool HasPublishedDiagnostics() const;" in (controller.parent / "lsp.h").read_text(encoding="utf-8")
     assert (staged / "HuxerUIProject.cmake").read_bytes() == git(source, "show", f"{BASE}:HuxerUIProject.cmake")
     assert "std::string_view GetByteChunk(" in model.read_text(encoding="utf-8")
     assert not (staged / "3dparty/SweetLine").exists()
@@ -64,7 +66,7 @@ def main():
         check(source, temporary)
     after = git(source, "status", "--porcelain=v1", "--untracked-files=all"), git(source, "diff", "HEAD", "--binary")
     assert before == after, "The upstream working tree changed"
-    print("Modal-input staging passed: isolated, pinned, idempotent, input and snapshot patches applied.")
+    print("Modal-input staging passed: isolated, pinned, idempotent, input, snapshot and LSP patches applied.")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include "file_plugins.h"
+#include "status_bar.h"
 
 namespace folio {
 
@@ -16,7 +17,7 @@ struct EditorPluginService {
 huxerui::View PluginSettingsContent(std::shared_ptr<FilePlugins> plugins, std::string id);
 
 // Snapshots contain host activation wrappers, never a copied plugin callback.
-using EditorStatusItem = freeide::plugins::StatusItem;
+using EditorStatusItem = StatusBarEntry;
 
 class EditorPluginMount {
 public:
@@ -30,6 +31,7 @@ public:
   std::vector<EditorStatusItem> StatusItems() const;
   bool TextInputEnabled() const;
   huxerui::codeeditor::CaretShape CaretShape() const;
+  void CancelCompletion();
   void Detach();
 private:
   class Session;

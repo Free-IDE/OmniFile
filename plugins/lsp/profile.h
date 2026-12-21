@@ -1,0 +1,17 @@
+#pragma once
+
+#include <freeide_editor.h>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+namespace language {
+namespace fp = freeide::plugins;
+namespace fs = std::filesystem;
+struct Profile {
+  std::string server, language;
+  std::vector<std::string> args, markers;
+};
+std::optional<Profile> Match(const fs::path& defaults, const fs::path& custom, const fs::path& path);
+fp::LanguageServerOptions Options(const Profile& profile, const fs::path& path);
+} // namespace language

@@ -1,0 +1,86 @@
+--- a/include/huxerui/codeeditor/lsp.h
++++ b/include/huxerui/codeeditor/lsp.h
+@@ -266,6 +266,9 @@
+   /// Version sent to this session, or zero while the document is closed.
+   int GetVersion() const;
+ 
++  /// True after the first accepted publication for this open document, including an empty list.
++  bool HasPublishedDiagnostics() const;
++
+   /// Latest diagnostics for this document, invalidated by edits and subsequent publications.
+   const std::vector<LspDiagnostic>& GetDiagnostics() const;
+ 
+--- a/src/lsp/session.h
++++ b/src/lsp/session.h
+@@ -91,6 +91,7 @@
+   std::string uri;
+   int version = 0;
+   int sync_kind = 0;
++  bool published_diagnostics = false;
+   std::vector<LspDiagnostic> diagnostics;
+   Json diagnostic_items;
+ };
+--- a/src/lsp/editor.cpp
++++ b/src/lsp/editor.cpp
+@@ -44,6 +44,7 @@
+ void LspDocument::Close() {
+   if (!active) return;
+   ClearDiagnostics();
++  published_diagnostics = false;
+   RemoveDecorations();
+   if (session->Supports("completionProvider")) editor.RemoveCompletionProvider(shared_from_this());
+   active.reset();
+@@ -71,6 +72,7 @@
+   }
+   // Each publication replaces the previous diagnostics, including an empty publication.
+   ClearDiagnostics();
++  published_diagnostics = true;
+   diagnostics = std::move(next);
+   // Some servers identify fixes through opaque diagnostic data and source codes.
+   if (session->Supports("codeActionProvider")) diagnostic_items = std::move(params.at("diagnostics"));
+@@ -166,6 +168,8 @@
+ 
+ int LspEditorBinding::GetVersion() const { return IsOpen() ? document_->version : 0; }
+ 
++bool LspEditorBinding::HasPublishedDiagnostics() const { return document_->published_diagnostics; }
++
+ const std::vector<LspDiagnostic>& LspEditorBinding::GetDiagnostics() const { return document_->diagnostics; }
+ 
+ }  // namespace huxerui::codeeditor
+--- a/include/huxerui/codeeditor/controller.h
++++ b/include/huxerui/codeeditor/controller.h
+@@ -284,6 +284,9 @@
+   /// @return True if a request was started. Returns false during composition, in read-only mode, or without providers.
+   bool TriggerCompletion() const;
+ 
++  /// Request idle completion without stealing focus or replacing an active completion.
++  bool TriggerCompletionIfIdle() const;
++
+   /// @brief Replaces the current completion request with application-supplied items.
+   /// @param items Items to display. An empty list dismisses completion.
+   /// @return True if items were shown.
+--- a/src/codeeditor/codeeditor.cpp
++++ b/src/codeeditor/codeeditor.cpp
+@@ -1454,6 +1454,11 @@
+     if (!RemoveProvider(completion_providers_, provider)) return false;
+     DismissCompletion();
+     return true;
++  }
++
++  bool TriggerCompletionIfIdle() {
++    if (!focused_ || completion_.items || completion_.pending || completion_.incomplete) return false;
++    return TriggerCompletion();
+   }
+ 
+   bool TriggerCompletion(CompletionTriggerKind kind = CompletionTriggerKind::Invoked, std::string character = {}) {
+@@ -3115,6 +3120,10 @@
+   return state_->Invoke([&](EditorSession& editor) { return editor.RemoveNewLineProvider(provider); });
+ }
+ 
++bool EditorController::TriggerCompletionIfIdle() const {
++  return state_->Invoke([](EditorSession& editor) { return editor.TriggerCompletionIfIdle(); });
++}
++
+ bool EditorController::TriggerCompletion() const {
+   return state_->Invoke([](EditorSession& editor) { return editor.TriggerCompletion(); });
+ }

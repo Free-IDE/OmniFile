@@ -3,7 +3,8 @@
 # and the ordinary desktop target names stay identical to Lib-CodeEditor.
 find_package(Git REQUIRED)
 set(freeide_editor_patches "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-modal-input.patch"
-    "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-snapshot.patch")
+    "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-snapshot.patch"
+    "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-lsp.patch")
 execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
     WORKING_DIRECTORY "${freeide_codeeditor_source_dir}"
     OUTPUT_VARIABLE freeide_editor_head OUTPUT_STRIP_TRAILING_WHITESPACE

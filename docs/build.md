@@ -128,4 +128,4 @@ FOLIO_FETCH_CODEEDITOR=ON \
   huxerui build android --sdk "$HUXERUI_HOME" --abi arm64-v8a --config release
 ```
 
-The Lib-CodeEditor fetch uses upstream commit `8fbbb84e0d477f9efdad8d096dc2432b98ebb91b`, matching the repository's submodule.
+The Lib-CodeEditor fetch uses upstream commit `265aa782f0590274f9c5d6bcd32ea864d6fe06b6`, matching the repository's submodule. The private build copy adds two small LSP integration hooks. They distinguish a clean diagnostic publication from pending analysis and let idle typing request completion without replacing an active request or stealing focus.

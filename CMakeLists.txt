@@ -106,7 +106,22 @@ function(freeide_resolve_editor_source editor name default_path repository commi
     set(${output_variable} "${source_dir}" PARENT_SCOPE)
 endfunction()
 
-set(freeide_editor_base 8fbbb84e0d477f9efdad8d096dc2432b98ebb91b)
+if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
+    FetchContent_Declare(nlohmann_json
+        URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.12.0
+        URL_HASH SHA256=4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(nlohmann_json)
+endif ()
+
+# Only desktop PluginKit hosts can attach a local language server.
+set(HUXERUI_CODEEDITOR_BUILD_LSP OFF)
+if (NOT HUXERUI_LIBRARY_GRAPH_ONLY AND (WIN32 OR
+        (FREEIDE_ENABLE_DESKTOP_PLUGINS AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")))
+    set(HUXERUI_CODEEDITOR_BUILD_LSP ON)
+endif ()
+set(freeide_editor_base 265aa782f0590274f9c5d6bcd32ea864d6fe06b6)
 freeide_resolve_editor_source(CODEEDITOR Lib-CodeEditor "third_party/Lib-CodeEditor"
         https://github.com/HuxerUI/Lib-CodeEditor.git "${freeide_editor_base}"
         freeide_codeeditor_source_dir)
@@ -115,6 +130,9 @@ huxerui_use_library(${PROJECT_NAME}
         TARGET HuxerUI::CodeEditor
         PATH "${freeide_codeeditor_source_dir}"
 )
+if (HUXERUI_CODEEDITOR_BUILD_LSP)
+    target_link_libraries(${PROJECT_NAME} PRIVATE HuxerUI::CodeEditorLSP)
+endif ()
 
 # Resolve the same pinned source during native builds and Android graph discovery.
 # The environment override also reaches the SDK CLI's separate graph configure.
@@ -183,13 +201,6 @@ if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
         add_library(SweetLine3p::Oniguruma ALIAS freeide_ios_oniguruma)
     endif ()
     add_subdirectory("${freeide_sweetline_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/sweetline" EXCLUDE_FROM_ALL)
-
-    FetchContent_Declare(nlohmann_json
-        URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.12.0
-        URL_HASH SHA256=4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    )
-    FetchContent_MakeAvailable(nlohmann_json)
 endif ()
 
 # Embed the bundled SweetLine profiles so syntax highlighting works without

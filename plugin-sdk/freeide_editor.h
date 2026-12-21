@@ -91,6 +91,31 @@ public:
     virtual void Deliver(EditorResult result) = 0;
 };
 
+// Optional companion to EditorSession. Track a published status item on the UI
+// thread. Its reporter can be called from a worker, including during edits. A new
+// tracker for the same item supersedes earlier reporters. Removal or detach
+// invalidates them. The item's activation callback controls the service.
+class EditorServiceStatus {
+public:
+    enum class Phase { Loading, Running, Stopped, Failed };
+    using Report = std::function<void(Phase, std::string detail)>;
+    virtual ~EditorServiceStatus() = default;
+    virtual Report TrackService(std::string item, std::string name) = 0;
+};
+
+// Optional desktop companion. The host owns the CodeEditor binding, completion
+// provider and async tasks. Pass only trusted installed profiles, never a command
+// supplied by the workspace. Detaching the extension releases its server.
+struct LanguageServerOptions {
+    std::string executable, language, root;
+    std::vector<std::string> arguments;
+};
+class EditorLanguageServer {
+public:
+    virtual ~EditorLanguageServer() = default;
+    virtual bool StartLanguageServer(LanguageServerOptions options) = 0;
+};
+
 // One instance per editor mount, not per process. Handles and callbacks stay pinned
 // until Detach finishes; the session becomes inert before Detach is called.
 class EditorExtension {

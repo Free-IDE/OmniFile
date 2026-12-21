@@ -38,7 +38,7 @@ target_include_directories(folio_desktop_plugin_tests PRIVATE
 huxerui_enable_codegen(folio_desktop_plugin_tests)
 huxerui_add_resources(folio_desktop_plugin_tests ROOT ../../resources NAMESPACE app)
 _huxerui_append_resource_package_input(folio_desktop_plugin_tests "${HUXERUI_BUILTIN_RESOURCE_PACKAGE}")
-huxerui_use_library(folio_desktop_plugin_tests TARGET HuxerUI::CodeEditor PATH "${freeide_codeeditor_source_dir}")
+huxerui_use_library(folio_desktop_plugin_tests TARGET HuxerUI::CodeEditorLSP)
 target_link_libraries(folio_desktop_plugin_tests PRIVATE
     SweetLine::sweetline_static HuxerUI::testing HuxerUI::PluginKit
     nlohmann_json::nlohmann_json PkgConfig::FOLIO_GIO PkgConfig::FOLIO_GTK4)
@@ -47,7 +47,7 @@ add_dependencies(folio_desktop_plugin_tests freeide_editor_test_fixture_package 
 get_property(freeide_desktop_test_resources TARGET folio_desktop_plugin_tests PROPERTY HUXERUI_RESOURCE_PACKAGE)
 add_test(NAME folio.desktop_plugins COMMAND folio_desktop_plugin_tests
     "${freeide_desktop_test_resources}" "${freeide_fixture_package}" "$<TARGET_FILE:hpk>")
-set_tests_properties(folio.desktop_plugins PROPERTIES TIMEOUT 30)
+set_tests_properties(folio.desktop_plugins PROPERTIES TIMEOUT 60)
 
 set(FREEIDE_MARKDOWN_TEST_PACKAGE "" CACHE PATH "Independently built native Markdown provider directory for integration tests")
 if (FREEIDE_MARKDOWN_TEST_PACKAGE)

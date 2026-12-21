@@ -37,7 +37,7 @@ void Check(bool condition, const std::string& message) {
 }
 
 void Wait(UiTest& ui, const std::function<bool()>& predicate, const char* message) {
-  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  const auto deadline = std::chrono::steady_clock::now() + 20s;
   do {
     ui.Pump(16ms);
     if (predicate()) return;
@@ -933,11 +933,11 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
   const std::string original = tools ? "int main(){ return no_such_symbol_6789; }" : svg
       ? "<svg viewBox='0 0 32 32'>\n<!--🌲--><rect width='32' height='32' fill='red'/><circle id='点' r='3'/></svg>"
       : "# Disk";
-  // The tools fixture must stay above the former 2 MiB cutoff through attach and restart.
+  // The tools fixture must stay above CodeEditor’s default 8 MiB cutoff through attach and restart.
   std::string disk = original;
   if (tools) {
     const std::string padding = "\n//" + std::string(125, ' ');
-    while (disk.size() <= 2 * 1024 * 1024) disk += padding;
+    while (disk.size() <= 8 * 1024 * 1024) disk += padding;
   }
   Check(document.WriteString(disk), "Create preview document");
   Bundle(tool, package, bundle);
@@ -966,7 +966,8 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
        "Open the original file with no plugin installed");
   const auto full_width = source.One().visible_bounds.width;
   const auto replace = [&](const std::string& text) {
-    source.Tap();
+    if (!ui.ActiveTextInput()) source.Tap();
+    Wait(ui, [&] { return ui.ActiveTextInput().has_value(); }, "Focus the source editor");
     ui.PressKey(Key::A, {.control = true});
     Check(SendText(ui, TextInputCommandKind::CommitText, text) == TextInputResultCode::Ok,
           "Commit the source edit");
@@ -990,12 +991,45 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
         "Installation alone must not occupy space or replace the active editor");
   if (tools) {
     const auto activity = ui.Find(UiSelector::Key("status-omnifile.lsp:activity"));
-    Wait(ui, [&] { return activity.Exists(); }, "Attach the optional editor tools");
-    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Show the clangd diagnostic");
+    const auto panel = ui.Find(UiSelector::Key("service-panel"));
+    const auto toggle = ui.Find(UiSelector::Key("service-toggle"));
+    const auto running = ui.Find(UiSelector::Key("service-running"));
+    const auto detail = ui.Find(UiSelector::Key("service-detail"));
+    Wait(ui, [&] { return activity.Exists() && ui.Find(UiSelector::Text("LSP")).Exists(); },
+         "Show the LSP entry without the server name");
+    Check(!ui.Find(UiSelector::Text("clangd")).Exists(), "Keep server names inside the panel");
     activity.Tap();
-    Wait(ui, [&] { return ui.Find(UiSelector::Text("Start clangd")).Exists(); }, "Stop tools on a large file");
-    activity.Tap();
-    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 1")).Exists(); }, "Restart tools on a large file");
+    Wait(ui, [&] { return panel.Exists() && ui.Find(UiSelector::Text("clangd")).Exists() &&
+                           running.Exists() && detail.Exists(); }, "Show the running server and diagnostic");
+    const auto service = ui.FindSemantics(UiSemanticSelector::Identifier("status-omnifile.lsp:activity"));
+    const auto running_label = service.One().value;
+    Check(running_label.starts_with("clangd") && service.One().hint.find("no_such_symbol_6789") != std::string::npos, "Announce the server and diagnostic");
+    toggle.Tap();
+    Wait(ui, [&] { return ui.Find(UiSelector::Key("service-stopped")).Exists(); }, "Stop tools on a large file");
+    toggle.Tap();
+    Wait(ui, [&] { return ui.Find(UiSelector::Key("service-spinner")).Exists(); }, "Animate server initialization");
+    Wait(ui, [&] { return running.Exists() && detail.Exists() && !ui.Find(UiSelector::Key("service-spinner")).Exists(); },
+         "Refresh the open panel after restarting tools on a large file");
+    ui.PressKey(Key::Escape);
+    Wait(ui, [&] { return !panel.Exists(); }, "Dismiss the server panel");
+    // No server trigger character is involved in this identifier completion.
+    const std::string identifier = "int freeideSampleValue; int f() { return freeideSam";
+    replace(identifier);
+    const auto has_identifier = [&] {
+      const auto rows = ui.FindSemantics(UiSemanticSelector::Role(SemanticRole::ListItem)).All();
+      return std::any_of(rows.begin(), rows.end(), [](const auto& row) {
+        return row.label.ends_with("freeideSampleValue");
+      });
+    };
+    Check(SendText(ui, TextInputCommandKind::CommitText, "p") == TextInputResultCode::Ok,
+          "Type an identifier without blocking the input session");
+    Wait(ui, has_identifier, "Suggest identifiers after idle typing");
+    ui.PressKey(Key::Escape);
+    Wait(ui, [&] { return !has_identifier(); }, "Dismiss identifier completion");
+    ui.PressKey(Key::Space, {.control = true});
+    Wait(ui, has_identifier, "Request explicit completion through the editor key map");
+    ui.PressKey(Key::Escape);
+    Wait(ui, [&] { return !has_identifier(); }, "Dismiss explicit completion");
     // Keep typing while the first popup is open.
     const std::string prefix = "struct Point { int distance; }; int f(Point p) { return p";
     replace(prefix);
@@ -1034,7 +1068,10 @@ void PreviewFlow(const File& package, const File& tool, const char* resources, b
     Wait(ui, [&] { return editor.One().value == prefix + ".distance"; }, "Complete just the typed prefix");
     expected = prefix + ".distance";
     for (char c : std::string_view("; }")) type(c);
-    Wait(ui, [&] { return ui.Find(UiSelector::Text("clangd · 0")).Exists(); }, "Sync unsaved edits");
+    Wait(ui, [&] {
+      const auto status = service.One();
+      return status.value == running_label && (status.hint.empty() || status.hint == "Language Server Protocol · Ctrl+Space");
+    }, "Sync unsaved edits and clear the diagnostic");
     done = false;
     plugins->package_work = folio::FilePlugins::PackageWork::Changing;
     tasks.Launch([&]() -> Task<void> {

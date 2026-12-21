@@ -14,6 +14,13 @@ struct StatusBarAction {
   std::optional<bool> checked;
   std::function<void()> activate;
 };
+struct StatusService {
+  enum class Phase { Loading, Running, Stopped, Failed };
+  std::string name;
+  Phase phase = Phase::Loading;
+  std::string detail;
+  bool operator==(const StatusService&) const = default;
+};
 struct StatusBarEntry {
   std::string id;
   std::string text;
@@ -24,6 +31,7 @@ struct StatusBarEntry {
   bool enabled = true;
   std::function<void()> activate;
   std::vector<StatusBarAction> actions;
+  std::optional<huxerui::State<StatusService>> service;
 };
 huxerui::View EditorStatusBar(std::vector<StatusBarEntry> entries, std::string message = {},
                                 huxerui::View trail = {});
