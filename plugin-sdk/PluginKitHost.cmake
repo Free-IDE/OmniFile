@@ -138,6 +138,7 @@ add_custom_target(OmniFile-plugin-sdk
         "${CMAKE_CURRENT_LIST_DIR}/freeide_top_bar.h"
         "${CMAKE_CURRENT_LIST_DIR}/freeide_editor.h"
         "${CMAKE_CURRENT_LIST_DIR}/freeide_editor_provider.h"
+        "${CMAKE_CURRENT_LIST_DIR}/freeide_preview_actions.h"
         "${CMAKE_CURRENT_LIST_DIR}/freeide_status_bar.h"
         "${CMAKE_CURRENT_LIST_DIR}/freeide_settings_page.h"
         "${CMAKE_CURRENT_LIST_DIR}/freeide_settings_ui.h"

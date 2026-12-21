@@ -33,6 +33,9 @@
 #include "file_open.h"
 #include "file_plugins.h"
 #include "editor_plugins.h"
+#ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+#include <freeide_preview_actions.h>
+#endif
 #include "project_panel_layout.h"
 #ifdef FREEIDE_HAS_BUILTIN_TERMINAL
 #include "../plugins/terminal/terminal_plugin.h"
@@ -178,6 +181,7 @@ struct SavedDocument {
 struct FolderEntry;
 using Entry = std::shared_ptr<FolderEntry>;
 
+struct PreviewMount;
 struct DocumentTab {
   DocumentId id;
   std::string draft_name;
@@ -185,6 +189,7 @@ struct DocumentTab {
   State<std::shared_ptr<const Comparison>> comparison{std::shared_ptr<const Comparison>{}};
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
   State<std::string> preview_provider{std::string{}};
+  State<std::weak_ptr<PreviewMount>> preview_mount{std::weak_ptr<PreviewMount>{}};
 #endif
   State<std::shared_ptr<const SavedDocument>> saved;
   State<Entry> source_folder{Entry{}};
@@ -693,6 +698,7 @@ public:
     Execute(command, CaptureTarget(*workspace), keyboard);
   }
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+  bool OpenWithPreview(File file, std::string provider) const;
   void ReportCommandResult(const freeide::plugins::CommandResult& result) const;
 #endif
   void NewDocument(bool sample = false) const;
@@ -1544,6 +1550,26 @@ Task<void> WorkbenchActions::OpenTargets(std::vector<Target> targets, Entry sour
     last_owner->window->Activate();
   }
 }
+
+#ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+bool WorkbenchActions::OpenWithPreview(File file, std::string provider) const {
+  const auto plugins = folio->file_plugins;
+  if (!Available() || !window.IsOpen() || !plugins) return false;
+  const auto matches = plugins->ProvidersFor(file.Name());
+  if (std::ranges::find(matches, provider, &EditorProviderInfo::id) == matches.end()) return false;
+  auto target = std::make_shared<DocumentFile>(DocumentFile{FileSource(file, FileType::File, true), {}, {}});
+  Launch(true, [self = *this, target, plugins, revision = plugins->revision.Get(),
+                provider = std::move(provider)]() -> Task<void> {
+    auto result = co_await self.OpenTarget(target, {}, {});
+    if (auto* opened = std::get_if<OpenedDocument>(&result)) {
+      if (plugins->revision.Get() == revision && !opened->tab->IsReadOnly()) opened->tab->preview_provider = provider;
+    } else {
+      self.ShowOpenFailures({std::get<OpenFailure>(std::move(result))});
+    }
+  });
+  return true;
+}
+#endif
 
 void WorkbenchActions::OpenKnown(Target target, Entry source_folder) const {
   if (Available()) {
@@ -3135,6 +3161,12 @@ std::optional<ce::TextPosition> PreviewPosition(std::string_view text, std::size
 struct PreviewMount {
   std::shared_ptr<EditorProviderHandle> handle;
   View content;
+  std::string id;
+  std::uint64_t catalog_revision;
+
+  freeide::plugins::PreviewRunMenu* Menu() const {
+    return dynamic_cast<freeide::plugins::PreviewRunMenu*>(handle->operator->());
+  }
 };
 
 [[huxerui::composable]]
@@ -3144,18 +3176,22 @@ View CompanionPreview(std::shared_ptr<FilePlugins> plugins, Tab tab, ce::EditorC
   const auto mounted = UseState(std::shared_ptr<PreviewMount>{});
   const auto error = UseState(std::string{});
   const auto name = tab->Name();
-  Lifecycle([plugins, mounted, error, name, id = provider.id, revision] {
+  Lifecycle([plugins, mounted, error, name, id = provider.id, revision, tab] {
     mounted = nullptr;
     error = std::string{};
     try {
       if (auto handle = plugins->CreateProvider(id, name, revision)) {
         auto content = (*handle)->Content();
         if (!content) throw std::runtime_error("Empty preview");
-        mounted = std::make_shared<PreviewMount>(PreviewMount{std::move(handle), std::move(content)});
+        mounted = std::make_shared<PreviewMount>(PreviewMount{std::move(handle), std::move(content), id, revision});
+        if (mounted.Get()->Menu()) tab->preview_mount = std::weak_ptr(mounted.Get());
       }
     } catch (...) {
       error = id;
     }
+    return [tab, owner = std::weak_ptr(mounted.Get())] {
+      if (tab->preview_mount.Get().lock() == owner.lock()) tab->preview_mount = std::weak_ptr<PreviewMount>{};
+    };
   }, provider.id, name, revision);
   const auto instance = mounted.Get();
   View body;
@@ -4382,9 +4418,28 @@ View PluginSidePanel(WorkbenchActions actions, std::shared_ptr<FilePlugins> plug
     }
   }, panel.id);
   const auto instance = mounted.Get();
-  const auto body = instance ? ProvideEnvironment(plugins->Translations(panel.id, UseEnvironment<Locale>()),
+  auto body = instance ? ProvideEnvironment(plugins->Translations(panel.id, UseEnvironment<Locale>()),
       View(Scope([instance] { return instance->content; })))
       : View(Text(error->empty() ? StringVariant(l10n::working) : StringVariant(error.Get())));
+#ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+  using Documents = freeide::plugins::PanelDocuments;
+  const auto documents = UseState(Documents{std::make_shared<const Documents::Open>(
+      [actions, package = panel.id.substr(0, panel.id.find(':'))](File file, std::string local) {
+        return freeide::plugins::detail::IsIdentity(local) &&
+            actions.OpenWithPreview(std::move(file), package + ":" + local);
+      })});
+  body = ProvideEnvironment(documents.Get(), std::move(body));
+#ifdef FREEIDE_HAS_BUILTIN_TERMINAL
+  using Terminal = freeide::plugins::PanelTerminal;
+  const auto terminal = UseState(Terminal{std::make_shared<const Terminal::Show>([actions] {
+    if (actions.window.IsOpen() && actions.Available() && !actions.terminal->closing &&
+        !actions.terminal->close_requested) {
+      SelectPanel(actions, SidePanelSide::Bottom, std::string(builtin_terminal_panel_id));
+    }
+  })});
+  body = ProvideEnvironment(terminal.Get(), std::move(body));
+#endif
+#endif
   return Column{
       Row{Text(panel.title, TextRole::Label).With(Grow()),
           IconButton(app::images::close, l10n::close).OnClick(close)}
@@ -4660,11 +4715,48 @@ const ImageResource& TopIcon(std::string_view name) {
   return app::images::code_block;
 }
 
+#ifdef FREEIDE_HAS_DESKTOP_PLUGINS
+std::vector<MenuEntry> PreviewRunEntries(const WorkbenchActions& actions, const Tab& tab,
+                                         std::string_view language_tag) {
+  const auto plugins = actions.folio->file_plugins;
+  if (!tab || !plugins || !actions.Available() || tab->Busy() || tab->IsReadOnly() ||
+      tab->unresolved.Get() || !plugins->ready.Get()) return {};
+  const auto weak = tab->preview_mount.Get();
+  const auto mount = weak.lock();
+  if (!mount || mount->id != tab->preview_provider.Get() || mount->catalog_revision != plugins->revision.Get() ||
+      !mount->Menu()) return {};
+  const CommandTarget target(tab, CommandResource(tab));
+  std::vector<MenuEntry> entries;
+  try {
+    for (const auto& item : mount->Menu()->RunActions(language_tag)) {
+      if (entries.size() == 16 || !freeide::plugins::detail::IsIdentity(item.id) || item.title.empty() ||
+          item.title.size() > 128 || item.title.find_first_of("\r\n") != std::string::npos) return {};
+      entries.emplace_back(MenuItem(item.title, [actions, plugins, weak, target, id = item.id] {
+        const auto current = actions.workspace->Selected();
+        const auto owner = weak.lock();
+        if (!current || !owner || !actions.window.IsOpen() || !actions.Available() || current->Busy() ||
+            current->IsReadOnly() || current->unresolved.Get() || !plugins->ready.Get() ||
+            !target.Matches(current, CommandResource(current)) ||
+            current->preview_provider.Get() != owner->id || current->preview_mount.Get().lock() != owner ||
+            owner->catalog_revision != plugins->revision.Get() ||
+            plugins->package_work.Get() != FilePlugins::PackageWork::Idle) return;
+        try { owner->Menu()->Invoke(id, current->content.Snapshot()->revision); }
+        catch (...) { actions.ReportCommandResult({freeide::plugins::CommandOutcome::Failed, {}}); }
+      }));
+    }
+  } catch (...) { return {}; }
+  return entries;
+}
+#endif
+
 [[huxerui::composable]]
 View DesktopCommands(WorkbenchActions actions, bool sidebar_toggle, std::function<void()> edit) {
   const auto& theme = UseTheme();
   const auto menu = UseMenu();
   const auto overflow = UseViewHandle();
+  const auto run_anchor = UseViewHandle();
+  std::vector<MenuEntry> run_entries;
+  std::string run_label;
   auto& measurer = UseTextMeasurer();
   const auto font = Font::FromFamily(theme.typography.family, theme.typography.body_medium);
   auto width = [&](const std::string& text) {
@@ -4699,7 +4791,11 @@ View DesktopCommands(WorkbenchActions actions, bool sidebar_toggle, std::functio
   const auto active = actions.workspace->Selected();
   for (const auto& action : DocumentActions(actions, active, CommandOrigin::TopMenu)) add_menu(action);
   for (auto action : DocumentActions(actions, active, CommandOrigin::TopButton)) buttons.push_back(std::move(action));
+  const auto locale = UseEnvironment<Locale>();
+  run_entries = PreviewRunEntries(actions, active, locale.LanguageTag());
+  run_label = locale.LanguageTag().starts_with("zh") ? "运行选项" : "Run options";
   for (auto preview : PreviewActions(actions, active, true)) {
+    if (!run_entries.empty() && preview.id == active->preview_provider.Get() + ":preview") continue;
     preview.icon = "preview";
     buttons.push_back(std::move(preview));
   }
@@ -4713,7 +4809,7 @@ View DesktopCommands(WorkbenchActions actions, bool sidebar_toggle, std::functio
   const auto budget = available - edit_width - 3.0F - (brand ? title_width + 3.0F : 0.0F);
   std::vector<float> widths;
   for (const auto& group : groups) widths.push_back(group.width + 3.0F);
-  const auto fit = FitTopBar(budget, widths, buttons.size(), step);
+  const auto fit = FitTopBar(budget, widths, buttons.size() + !run_entries.empty(), step);
   std::vector<View> controls;
   if (brand) controls.push_back(Text(FREEIDE_APP_NAME, TextRole::Label)
       .With(Frame{.width = title_width}, Foreground(theme.colors.on_surface_variant)));
@@ -4738,6 +4834,15 @@ View DesktopCommands(WorkbenchActions actions, bool sidebar_toggle, std::functio
     } else {
       hidden.emplace_back(MenuItem(icon, action.label, action.execute).Enabled(action.enabled()));
     }
+  }
+  if (!run_entries.empty()) {
+    const auto& label = run_label;
+    if (fit.buttons > buttons.size()) {
+      controls.push_back(IconButton(app::images::run, label)
+          .OnClick([menu, run_anchor, run_entries] { menu.Show(run_anchor, run_entries); })
+          .With(run_anchor, Frame{.width = desktop::button, .height = desktop::button}, Tooltip(label))
+          .Key("preview-run-menu"));
+    } else hidden.emplace_back(MenuItem(app::images::run, label, run_entries));
   }
   if (!hidden.empty()) {
     controls.push_back(IconButton(app::images::more, l10n::toolbar_more)
