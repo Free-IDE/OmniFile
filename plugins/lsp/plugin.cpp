@@ -61,8 +61,12 @@ class Extension final : public fp::EditorExtension {
     return false;
   }
   void HandleHover(std::optional<fp::EditorPosition> position) override {
-    if (!position || !service_ || !session_ || !session_->Alive()) return;
-    service_->RequestHover(*position, [session = session_](std::string text) {
+    if (!service_ || !session_ || !session_->Alive()) return;
+    if (!position) {
+      service_->RequestHover(std::nullopt, {});
+      return;
+    }
+    service_->RequestHover(position, [session = session_](std::string text) {
       if (!session->Alive() || text.empty()) return;
       session->SetStatusTooltip("activity", std::move(text));
     });

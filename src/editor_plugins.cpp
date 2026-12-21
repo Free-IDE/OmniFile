@@ -187,14 +187,18 @@ public:
     StartServer();
     return true;
   }
-  bool RequestHover(fp::EditorPosition position, fp::EditorLanguageServer::HoverResult result) override {
+  bool RequestHover(std::optional<fp::EditorPosition> position, fp::EditorLanguageServer::HoverResult result) override {
+    hover_.Cancel();
+    hover_position_ = position;
+    if (!position) return true;
     if (!result || !binding_ || !binding_->IsOpen()) return false;
     const auto revision = revision_;
-    command_.Cancel();
-    command_ = ui_.Launch([self = shared_from_this(), position, revision, result = std::move(result)]() mutable -> huxerui::Task<void> {
+    hover_ = ui_.Launch([self = shared_from_this(), position = *position, revision, result = std::move(result)]() mutable -> huxerui::Task<void> {
       try {
+        co_await huxerui::Delay(std::chrono::milliseconds(300));
+        if (self->hover_position_ != position) co_return;
         auto text = co_await self->binding_->HoverAsync({position.line, position.column});
-        if (self->Alive() && self->revision_ == revision) result(std::move(text));
+        if (self->Alive() && self->revision_ == revision && self->hover_position_ == position) result(std::move(text));
       } catch (...) {}
     });
     return true;
@@ -362,6 +366,8 @@ private:
   void StopServer() {
     completion_.Cancel();
     command_.Cancel();
+    hover_.Cancel();
+    hover_position_.reset();
     service_task_.Cancel();
     binding_.reset();
     if (!client_) return;
@@ -468,7 +474,8 @@ private:
   std::optional<fp::LanguageServerOptions> server_;
   std::shared_ptr<ce::LspClient> client_;
   std::optional<ce::LspEditorBinding> binding_;
-  huxerui::TaskHandle service_task_, completion_, command_;
+  huxerui::TaskHandle service_task_, completion_, command_, hover_;
+  std::optional<fp::EditorPosition> hover_position_;
   Report report_;
   Observer observer_;
   std::uint64_t revision_ = 0;

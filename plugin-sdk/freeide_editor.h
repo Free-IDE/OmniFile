@@ -124,7 +124,7 @@ public:
     // Requests are cancelled when the document revision or caret changes. Callbacks
     // are delivered on the UI thread and may be retained only for the duration
     // of the callback.
-    virtual bool RequestHover(EditorPosition position, HoverResult result) = 0;
+    virtual bool RequestHover(std::optional<EditorPosition> position, HoverResult result) = 0;
     virtual bool RequestDefinition(EditorPosition position, LocationsResult result) = 0;
     virtual bool RequestReferences(EditorPosition position, LocationsResult result) = 0;
 };
