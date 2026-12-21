@@ -7,7 +7,7 @@
 | Project | What it adds |
 | --- | --- |
 | [Markdown Preview](../plugins/markdown_preview/README.md) | Read a live preview beside the source, including tables, local images and highlighted code blocks. |
-| [LeetCode](../plugins/leetcode/README.md) | Browse problems, open a solution beside its statement and use the practice tab’s run menu. Online commands are experimental. |
+| [LeetCode](https://github.com/Free-IDE/Plugin-LeetCode) | Browse problems, open a solution beside its statement and use the practice tab’s run menu. Online commands are experimental. |
 | [Language tools](../plugins/lsp/README.md) | Select clangd for C and C++ files and use CodeEditor’s built-in LSP diagnostics, automatic completion and Ctrl+Space. |
 | [SVG](https://github.com/Free-IDE/Plugin-SVGPreview) | Preview a drawing beside the source and change the fill or stroke of individual nodes. |
 | [Git](https://github.com/Free-IDE/Plugin-Git) | View the commit graph, review diffs, stage files, commit and push. Tested on Linux ARM64. |
@@ -43,7 +43,7 @@ OmniFile no longer accepts legacy `.fpk` packages. Rebuild plugins against the n
 
 On desktop, include `freeide_preview_actions.h` and read `PanelDocuments` from a mounted side panel with `UseEnvironment`. If `open` is available, call `(*documents.open)(file, "practice")` on the UI thread. The ID must identify an editor provider in the same package with a matching suffix. A `true` result means the host accepted the asynchronous open request. The host reuses existing tabs and reports file errors. `PanelTerminal::show`, when present, reveals the built-in terminal without sending input.
 
-A provider can also inherit `PreviewRunMenu`. Return up to 16 actions from `RunActions(language_tag)` with local IDs and single-line labels up to 128 bytes. The active preview supplies the run dropdown. `Invoke(id, revision)` runs on the UI thread. Compare the revision with `EditorPreview` before using the snapshot and dispatch longer work through a view-owned task. The [LeetCode plugin](../plugins/leetcode/plugin.cpp) demonstrates both interfaces.
+A provider can also inherit `PreviewRunMenu`. Return up to 16 actions from `RunActions(language_tag)` with local IDs and single-line labels up to 128 bytes. The active preview supplies the run dropdown. `Invoke(id, revision)` runs on the UI thread. Compare the revision with `EditorPreview` before using the snapshot and dispatch longer work through a view-owned task. The [LeetCode plugin](https://github.com/Free-IDE/Plugin-LeetCode/blob/main/plugin.cpp) demonstrates both interfaces.
 
 ## Color themes and translations
 
