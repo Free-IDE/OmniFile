@@ -34,7 +34,7 @@ class EditorPluginMount::Session final : public fp::EditorSession, public fp::Ed
     public fp::EditorLanguageServer,
     public std::enable_shared_from_this<Session> {
 public:
-  Session(ce::EditorController editor, std::string package, std::weak_ptr<EditorHandle> handle,
+  Session(ce::EditorController editor, std::string package, std::weak_ptr<void> handle,
       std::shared_ptr<CaretOverrides> caret, std::string path)
       : editor_(std::move(editor)), package_(std::move(package)), handle_(std::move(handle)),
         caret_(std::move(caret)), path_(std::move(path)), ui_(huxerui::UseApplicationTaskScope()) {}
@@ -178,14 +178,20 @@ public:
     RefreshStatuses();
     return true;
   }
+  void PinExtension(std::weak_ptr<void> handle) { handle_ = std::move(handle); }
   bool StartLanguageServer(fp::LanguageServerOptions options) override {
+    auto name = options.executable;
+    return StartConfiguredServer(std::move(options), std::move(name));
+  }
+  bool StartConfiguredServer(fp::LanguageServerOptions options, std::string name) {
     if (ReadOnly() || path_.empty() || server_ || options.language.empty() ||
-        options.executable.empty() || options.executable.size() > 128) return false;
+        options.executable.empty() || name.empty() || name.size() > 128) return false;
     if (!PublishStatus({.id="activity", .text="LSP", .tooltip="Language Server Protocol · Ctrl+Space",
                         .side=fp::StatusBarSide::Right, .activate=[this] {
                           if (client_) StopServer();
                           else StartServer();
                         }})) return false;
+    server_name_ = std::move(name);
     server_ = std::move(options);
     StartServer();
     return true;
@@ -325,7 +331,7 @@ public:
   bool InputEnabled() const { return input_enabled_.Get(); }
 private:
   void StartServer() {
-    report_ = TrackService("activity", server_->executable);
+    report_ = TrackService("activity", server_name_);
     if (!report_) return;
     ce::LspClientOptions options;
     options.executable = server_->executable;
@@ -345,7 +351,7 @@ private:
         // Only publish changes to the panel, independently of the input path.
         // clangd initializes before it has read the file. Keep the spinner until
         // it publishes the first diagnostics, including a clean (empty) result.
-        const bool wait_for_diagnostics = self->server_->executable == "clangd" || self->server_->executable == "clangd.exe";
+        const bool wait_for_diagnostics = self->server_name_ == "clangd" || self->server_name_ == "clangd.exe";
         std::optional<std::string> last;
         while (self->binding_->IsOpen()) {
           const auto& issues = self->binding_->GetDiagnostics();
@@ -461,7 +467,7 @@ private:
   }
   ce::EditorController editor_;
   std::string package_;
-  std::weak_ptr<EditorHandle> handle_;
+  std::weak_ptr<void> handle_;
   std::map<std::string, fp::StatusItem, std::less<>> items_;
   std::shared_ptr<CaretOverrides> caret_;
   struct ServiceTrack {
@@ -474,6 +480,7 @@ private:
   huxerui::State<std::uint64_t> status_revision_{0};
   std::string path_;
   huxerui::TaskScope ui_;
+  std::string server_name_;
   std::optional<fp::LanguageServerOptions> server_;
   std::shared_ptr<ce::LspClient> client_;
   std::optional<ce::LspEditorBinding> binding_;
@@ -488,12 +495,18 @@ private:
   huxerui::State<bool> input_enabled_{true};
 };
 
-EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor, std::string path)
+EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor,
+                                     std::string path, std::string lsp_configuration)
     : caret_(std::make_shared<CaretOverrides>()) {
 #ifdef FREEIDE_HAS_BUILTIN_LSP
   {
-    auto candidate = language::CreateBuiltinExtension();
-    auto session = std::make_shared<Session>(editor, "omnifile.lsp", std::weak_ptr<EditorHandle>{}, caret_, path);
+    auto session = std::make_shared<Session>(editor, language::builtin_id, std::weak_ptr<void>{}, caret_, path);
+    auto candidate = language::CreateBuiltinExtension(std::move(lsp_configuration),
+        [weak = std::weak_ptr(session)](fp::LanguageServerOptions options, std::string name) {
+          const auto owner = weak.lock();
+          return owner && owner->StartConfiguredServer(std::move(options), std::move(name));
+        });
+    session->PinExtension(candidate);
     try {
       candidate->Attach(session);
       builtins_.push_back(std::move(candidate));
@@ -506,9 +519,6 @@ EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::E
 #endif
   auto candidates = plugins->CreateEditorExtensions();
   for (auto& [package, candidate] : candidates) {
-#ifdef FREEIDE_HAS_BUILTIN_LSP
-    if (package == "omnifile.lsp") continue;
-#endif
     auto session = std::make_shared<Session>(editor, package, candidate, caret_, path);
     try {
       (*candidate)->Attach(session);

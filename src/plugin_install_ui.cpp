@@ -135,6 +135,7 @@ bool MatchesPlugin(const InstalledPluginEntry& entry, const std::string& query) 
 }
 
 StringVariant PluginSubtitle(const InstalledPluginEntry& entry, const Resources& resources) {
+  if (entry.configure) return l10n::lsp_builtin;
   return StringVariant::Format(l10n::plugins_list_subtitle, entry.version,
       resources.GetString(entry.enabled ? l10n::plugins_state_enabled : l10n::plugins_state_disabled));
 }
@@ -166,10 +167,11 @@ View PluginDetails(const InstalledPluginEntry& entry, bool busy, const ThemeSpec
           .LineLimit(2).Overflow(TextOverflow::Ellipsis).With(Tooltip(entry.id)),
       Text(PluginSubtitle(entry, resources), TextRole::Label)
           .With(Foreground(theme.colors.on_surface_variant)),
-      Flow{Button(entry.enabled ? l10n::plugins_disable : l10n::plugins_enable)
+      entry.configure ? View(Button(l10n::lsp_settings).OnClick(entry.configure).With(DialogActionFrame())) :
+      View(Flow{Button(entry.enabled ? l10n::plugins_disable : l10n::plugins_enable)
                .OnClick(entry.toggle).With(DialogActionFrame(), Enabled(!busy)),
            Button(l10n::plugins_remove).OnClick(entry.remove)
-               .With(DialogActionFrame(), Foreground(theme.colors.error), Enabled(!busy))}.With(Spacing(8.0F)),
+               .With(DialogActionFrame(), Foreground(theme.colors.error), Enabled(!busy))}.With(Spacing(8.0F))),
       Divider(),
       PackageField(l10n::plugins_package_extensions,
           PluginExtensions(entry.extensions), theme),

@@ -38,6 +38,7 @@ struct InstalledPluginEntry {
   std::vector<std::string> extensions;
   std::function<void()> toggle;
   std::function<void()> remove;
+  std::function<void()> configure;
 };
 
 huxerui::View PluginManagerPage(std::vector<InstalledPluginEntry> entries, huxerui::View status,

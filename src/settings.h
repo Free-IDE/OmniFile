@@ -81,6 +81,10 @@ public:
   const FolioSettings& Get() const { return value_.Get(); }
   const std::shared_ptr<const ResolvedShortcuts>& Bindings() const { return bindings_.Get(); }
   bool SaveFailed() const { return save_failed_.Get(); }
+  huxerui::State<std::uint64_t> lsp_revision{0};
+  std::optional<huxerui::File> LspConfigurationFile() const {
+    return directory_ ? std::optional(directory_->Child("lsp.json")) : std::nullopt;
+  }
   const std::vector<std::shared_ptr<const InstalledSyntax>>& Syntaxes() const { return syntaxes_.Get(); }
   std::shared_ptr<const InstalledSyntax> SyntaxFor(std::string_view filename, std::string_view language = {}) const;
   std::string InstallSyntax(std::string_view json);

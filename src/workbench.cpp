@@ -38,6 +38,9 @@
 #include "../plugins/terminal/terminal_plugin.h"
 #include <freeide_tool_focus.h>
 #endif
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+#include "../plugins/lsp/builtin.h"
+#endif
 #ifdef FREEIDE_HAS_PLUGINKIT
 #include <array>
 #include <random>
@@ -2184,9 +2187,18 @@ View PluginsPage(DialogContext context, WorkbenchActions actions) {
     notices.Add(ProgressBar());
   }
   std::vector<InstalledPluginEntry> entries;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  entries.push_back({.id = language::builtin_id, .enabled = true, .extensions = {"freeide.editor-extensions"},
+      .configure = [context, actions] {
+        if (context.Dismiss()) actions.tasks.Post([actions] { actions.ShowSettings("language-servers"); });
+      }});
+#endif
   if (ready) {
     for (const auto& entry : plugins->Catalog()) {
       const auto id = entry.package.id;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+      if (id == language::builtin_id) continue;
+#endif
       const auto digest = entry.package.digest;
       InstalledPluginEntry item{.id = id, .version = entry.package.version, .enabled = entry.enabled};
       for (const auto& extension : entry.package.extensions) item.extensions.push_back(extension.Point());
@@ -2510,9 +2522,41 @@ void WorkbenchActions::ConfirmRemovePlugin(std::shared_ptr<FilePlugins> plugins,
 }
 #endif
 
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+[[huxerui::composable]]
+View LanguageServersSettings(DialogContext context, WorkbenchActions actions) {
+  const auto file = actions.folio->settings->LspConfigurationFile();
+  const auto failed = UseState(false);
+  if (!file) return Text(l10n::lsp_unavailable);
+  const auto& colors = UseTheme().colors;
+  const AttributedText link{TextSpan(UseString(l10n::lsp_edit))
+      .Style({.foreground = colors.primary, .decoration = TextDecoration::Underline}).Link(file->ToUri())};
+  return Column{
+    Text(l10n::lsp_description),
+    Text(link).On<TextEvents::LinkActivated>([context, actions, file = *file, failed](const TextLinkActivation&) {
+      if (!language::EnsureBuiltinConfiguration(file.Path())) {
+        failed = true;
+        return;
+      }
+      if (context.Dismiss()) actions.tasks.Post([actions, file] {
+        actions.OpenKnown(std::make_shared<DocumentFile>(DocumentFile{FileSource(file, FileType::File, true), {}, file}));
+      });
+    }).Key("open-lsp-configuration"),
+    Text(file->Path(), TextRole::Label).With(Foreground(colors.on_surface_variant)),
+    Text(l10n::lsp_hint, TextRole::Label),
+    failed.Get() ? View(Text(l10n::lsp_unavailable).With(Foreground(colors.error))) : View{},
+  }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
+}
+#endif
+
 void WorkbenchActions::ShowSettings(std::string page) const {
   if (!Available()) return;
   std::vector<NavigationPage> extra;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  extra.push_back({"language-servers", l10n::lsp_settings,
+      {"LSP", "clangd", "C++", "JSON", "lsp.json", l10n::lsp_description},
+      [actions = *this](DialogContext context) { return LanguageServersSettings(context, actions); }});
+#endif
 #ifdef FREEIDE_HAS_PLUGINKIT
   extra.push_back({"plugins-options", l10n::plugins_title, {l10n::plugins_install, "Material Icon Theme", "PluginKit"},
       [actions = *this](DialogContext context) { return PluginsPage(context, actions); }, true});
@@ -2757,6 +2801,10 @@ void WorkbenchActions::MarkSaved(const Save& request, Target target) const {
     request->tab->source_folder = nullptr;
     request->tab->source_relative.clear();
   }
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (const auto config = folio->settings->LspConfigurationFile(); config && target->reference.AsFile() == config)
+    ++folio->settings->lsp_revision;
+#endif
   request->tab->comparison = nullptr;
   request->tab->saved = std::make_shared<const SavedDocument>(SavedDocument{target, request->snapshot});
   folio->Remember({{{}, target->Name(), folio->Location(target->reference), RecentKind::File}, target, {}});
@@ -4932,7 +4980,12 @@ void InstallWorkbench(WindowContext& context) {
   InstallThemedNotifications(context, NotificationTheme);
   const auto folio = UseService<FolioState>();
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
-  context.Provide(std::make_shared<EditorPluginService>(EditorPluginService{folio->file_plugins, {}}));
+  std::string lsp_configuration;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (const auto file = folio->settings->LspConfigurationFile()) lsp_configuration = file->Path();
+#endif
+  context.Provide(std::make_shared<EditorPluginService>(
+      EditorPluginService{folio->file_plugins, {}, std::move(lsp_configuration)}));
 #endif
   auto workspace = std::exchange(folio->installing_workspace, {});
   if (!workspace) workspace = std::make_shared<Workspace>();

@@ -20,7 +20,10 @@ class Extension final : public fp::EditorExtension {
       : defaults_(fs::u8path(context.BundleDirectory().Path())/"plugin.json"),
         custom_(fs::u8path(context.DataDirectory().Path())/"languages") {}
 #else
-  Extension() = default;
+  Extension(std::string config, Launch launch)
+      : config_(fs::u8path(config)), launch_(std::move(launch)) {
+    EnsureConfiguration(config_);
+  }
 #endif
   void Attach(std::shared_ptr<fp::EditorSession> session) override {
     const auto* tools = dynamic_cast<fp::EditorTools*>(session.get());
@@ -29,15 +32,23 @@ class Extension final : public fp::EditorExtension {
     if (!tools || session_->ReadOnly()) return;
     const auto path = fs::u8path(tools->Path());
     current_uri_ = huxerui::File(tools->Path()).ToUri().ToString();
-    const auto profile = Match(defaults_, custom_, path,
 #ifdef FREEIDE_LSP_BUILTIN
-        true
+    std::string config_error;
+    const auto profile = MatchConfiguration(config_, path, &config_error);
+    if (!config_error.empty()) {
+      session_->PublishStatus({.id="activity", .text="LSP", .tooltip="LSP configuration error: " + config_error,
+                               .side=fp::StatusBarSide::Right});
+      return;
+    }
 #else
-        false
+    const auto profile = Match(defaults_, custom_, path);
 #endif
-    );
     if (!profile) return;
+#ifdef FREEIDE_LSP_BUILTIN
+    if (!launch_(Options(*profile, path), profile->id)) {
+#else
     if (!service_ || !service_->StartLanguageServer(Options(*profile, path))) {
+#endif
       session_->PublishStatus({.id="activity", .text="LSP", .tooltip="Requires an OmniFile host with CodeEditor LSP",
                               .side=fp::StatusBarSide::Right});
     }
@@ -88,18 +99,27 @@ class Extension final : public fp::EditorExtension {
     });
   }
  private:
+#ifdef FREEIDE_LSP_BUILTIN
+  fs::path config_;
+  Launch launch_;
+#else
   fs::path defaults_, custom_;
+#endif
   std::string current_uri_;
   std::shared_ptr<fp::EditorSession> session_;
   fp::EditorLanguageServer* service_ = nullptr;
 };
 #ifdef FREEIDE_LSP_BUILTIN
-std::shared_ptr<fp::EditorExtension> CreateBuiltinExtension() {
-  return std::make_shared<Extension>();
+std::shared_ptr<fp::EditorExtension> CreateBuiltinExtension(std::string config_path, Launch launch) {
+  return std::make_shared<Extension>(std::move(config_path), std::move(launch));
+}
+bool EnsureBuiltinConfiguration(std::string config_path) {
+  return EnsureConfiguration(fs::u8path(config_path));
 }
 #else
 constexpr auto factory=hpk::BindExtension<fp::EditorExtension,Extension>(fp::EditorExtensions);
-} // namespace language
-HPK_EXPORT_PLUGIN(nullptr,nullptr,language::factory)
 #endif
 } // namespace language
+#ifndef FREEIDE_LSP_BUILTIN
+HPK_EXPORT_PLUGIN(nullptr,nullptr,language::factory)
+#endif

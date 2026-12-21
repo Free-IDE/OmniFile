@@ -13,6 +13,7 @@ namespace folio {
 struct EditorPluginService {
   std::shared_ptr<FilePlugins> plugins;
   std::function<bool(const huxerui::KeyEvent&)> focused_editor_key;
+  std::string lsp_configuration;
 };
 huxerui::View PluginSettingsContent(std::shared_ptr<FilePlugins> plugins, std::string id);
 
@@ -21,7 +22,8 @@ using EditorStatusItem = StatusBarEntry;
 
 class EditorPluginMount {
 public:
-  EditorPluginMount(std::shared_ptr<FilePlugins> plugins, huxerui::codeeditor::EditorController editor, std::string path = {});
+  EditorPluginMount(std::shared_ptr<FilePlugins> plugins, huxerui::codeeditor::EditorController editor,
+                    std::string path = {}, std::string lsp_configuration = {});
   void Changed(const huxerui::codeeditor::TextChangedEvent& change);
   ~EditorPluginMount();
   EditorPluginMount(const EditorPluginMount&) = delete;

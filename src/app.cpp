@@ -409,9 +409,10 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     if (mount.Get()) mount.Get()->Detach();
     mount = nullptr;
     if (ready.Get() && plugin_available) {
-      mount = std::make_shared<EditorPluginMount>(plugins, editor, options.local_path);
+      mount = std::make_shared<EditorPluginMount>(plugins, editor, options.local_path,
+                                                   editor_service->lsp_configuration);
     }
-  }, ready, document_load_revision, plugin_available, plugin_revision, plugins, editor, options.local_path);
+  }, ready, document_load_revision, plugin_available, plugin_revision, settings->lsp_revision.Get(), plugins, editor, options.local_path);
   Lifecycle([mount] {
     return [mount] { if (mount.Get()) mount.Get()->Detach(); };
   });

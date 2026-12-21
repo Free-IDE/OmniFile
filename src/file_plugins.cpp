@@ -1,4 +1,7 @@
 #include "file_plugins.h"
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+#include "../plugins/lsp/builtin.h"
+#endif
 
 #ifdef FREEIDE_HAS_PLUGINKIT
 #include <algorithm>
@@ -685,6 +688,9 @@ std::vector<std::pair<std::string, std::shared_ptr<EditorHandle>>> FilePlugins::
   std::vector<std::pair<std::string, std::shared_ptr<EditorHandle>>> result;
   if (!CanCreateExtensions()) return result;
   for (const auto& extension : editor_factories_) {
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+    if (extension.PluginId() == language::builtin_id) continue;
+#endif
     try {
       auto& handles = extension_handles_[extension.PluginId()];
       std::erase_if(handles, [](const auto& handle) { return handle.expired(); });

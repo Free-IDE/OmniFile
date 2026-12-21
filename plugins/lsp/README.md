@@ -16,7 +16,41 @@ Each matching editor starts one server. Untitled documents and read-only preview
 
 ## Language profiles
 
-The built-in C and C++ profile uses `clangd` on PATH, with fixed arguments, extension mappings and markers used to find the nearest project directory. The server must support UTF-16 positions and full or incremental synchronization. Workspace files cannot supply server launch commands.
+Open **Settings → LSP language servers → Edit lsp.json** or choose **omnifile.lsp** in the plugin manager. The built-in extension creates `lsp.json` in OmniFile’s user data directory on first use. Saving that file in OmniFile reapplies the rules to open editors. For edits made in another application, reopen the source tab. A configuration error appears in the LSP status tooltip.
+
+`schema` is `1`. The `servers` array is ordered. This example gives a project-specific service precedence over a single-file fallback.
+
+```json
+{
+  "schema": 1,
+  "servers": [
+    {
+      "id": "project-clangd",
+      "enabled": true,
+      "command": "clangd",
+      "args": ["-j=2"],
+      "env": {},
+      "languages": [
+        {"id": "cpp", "extensions": [".cpp", ".hpp"], "rootMarkers": ["CMakeLists.txt", "compile_commands.json"], "requireRootMarker": true}
+      ]
+    },
+    {
+      "id": "clangd",
+      "command": "clangd",
+      "languages": [
+        {"id": "c", "extensions": [".c"]},
+        {"id": "cpp", "extensions": [".cc", ".cpp", ".cxx", ".h", ".hpp", ".hh", ".hxx"]}
+      ]
+    }
+  ]
+}
+```
+
+- The first enabled server with a matching language wins. Use `"enabled": false` to skip a server. Server `id` names it in the status panel. Language `id` is sent to the server. File extensions include the dot and match case exactly.
+- The nearest ancestor containing any `rootMarkers` file or directory becomes the workspace root. With `requireRootMarker` omitted or false, an unmatched file uses its parent. With true, an unmatched rule is skipped.
+- `command` is an executable name on PATH or an absolute path. Each `args` item is a separate literal argument. No shell expansion takes place. Only the user configuration supplies commands. Project files serve as markers.
+- On Linux and macOS, `env` overrides inherited variables for this server only, for example `{"LANG": "C.UTF-8"}`. Values are literal strings. Leave `env` empty on Windows. Keep secrets out of this file and arguments. The POSIX launcher briefly passes assignments to `/usr/bin/env` before it starts the server.
+- The server must support UTF-16 positions and full or incremental synchronization. The separate downloadable plugin retains its manifest and installed language profiles for hosts without the built-in extension.
 
 ## Local build
 
