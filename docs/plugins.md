@@ -43,6 +43,8 @@ OmniFile no longer accepts legacy `.fpk` packages. Rebuild plugins against the n
 
 On desktop, include `freeide_preview_actions.h` and read `PanelDocuments` from a mounted side panel with `UseEnvironment`. If `open` is available, call `(*documents.open)(file, "practice")` on the UI thread. The ID must identify an editor provider in the same package with a matching suffix. A `true` result means the host accepted the asynchronous open request. The host reuses existing tabs and reports file errors. `PanelTerminal::show`, when present, reveals the built-in terminal without sending input.
 
+Side panels and desktop editor previews can use the same bottom-right notifications. Include `freeide_side_panel.h` and read `UseEnvironment<PanelNotifications>()` inside the mounted view. Check `notifications.show` before calling `(*notifications.show)(PanelNotifications::Tone::Error, message)` on the UI thread. The host adds the localized panel or preview title and a Details button for the full message. Older hosts may only provide this service to side panels.
+
 A provider can also inherit `PreviewRunMenu`. Return up to 16 actions from `RunActions(language_tag)` with local IDs and single-line labels up to 128 bytes. The active preview supplies the run dropdown. `Invoke(id, revision)` runs on the UI thread. Compare the revision with `EditorPreview` before using the snapshot and dispatch longer work through a view-owned task. The [LeetCode plugin](https://github.com/Free-IDE/Plugin-LeetCode/blob/main/plugin.cpp) demonstrates both interfaces.
 
 ## Color themes and translations

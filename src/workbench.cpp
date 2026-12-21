@@ -2404,6 +2404,28 @@ void ShowNotificationDetails(DialogHandle dialog, StringVariant title, std::stri
   }}, {.dismiss_on_outside_press = false});
 }
 
+[[huxerui::composable]]
+View PluginNotifications(std::string title, View content) {
+  // Keep the service stable across editor snapshots and update the localized title in place.
+  const auto current_title = UseState(title);
+  Lifecycle([current_title, title] { current_title = title; }, title);
+  using freeide::plugins::PanelNotifications;
+  const auto notifications = UseState(PanelNotifications{std::make_shared<const PanelNotifications::Show>(
+      [center = UseService<NotificationCenter>(), window = UseWindow(), dialog = UseDialog(), current_title](PanelNotifications::Tone tone, std::string message) {
+        if (!window.IsOpen() || message.empty()) return;
+        const auto title = current_title.Get();
+        NotificationMessage bubble{.title = title, .text = std::move(message)};
+        if (tone != PanelNotifications::Tone::Success) {
+          const bool error = tone == PanelNotifications::Tone::Error;
+          bubble.tone = error ? NotificationTone::Error : NotificationTone::Warning;
+          bubble.duration = error ? 0.0 : 12.0;
+          bubble.details = [dialog, title, log = bubble.text] { ShowNotificationDetails(dialog, title, log); };
+        }
+        center->Show(std::move(bubble));
+      })});
+  return ProvideEnvironment(notifications.Get(), std::move(content));
+}
+
 void ShowPluginInstallLog(DialogHandle dialog, const PluginInstallStatus& installation) {
   std::string log = installation.filename;
   for (const auto& line : installation.log) {
@@ -3250,7 +3272,8 @@ View CompanionPreview(std::shared_ptr<FilePlugins> plugins, Tab tab, ce::EditorC
       };
       body = ProvideEnvironment(Edits{std::make_shared<const Edits::Replace>(std::move(replace))}, std::move(body));
     }
-    body = ProvideEnvironment(plugins->Translations(provider.id, UseEnvironment<Locale>()), std::move(body));
+    body = PluginNotifications(provider.title,
+        ProvideEnvironment(plugins->Translations(provider.id, UseEnvironment<Locale>()), std::move(body)));
   } else if (!error->empty()) {
     body = Text(l10n::preview_failed).With(Padding(12.0F), Foreground(theme.colors.error));
   } else {
@@ -4406,20 +4429,6 @@ View PluginSidePanel(WorkbenchActions actions, std::shared_ptr<FilePlugins> plug
         actions.ShowComparison(std::move(filename), std::move(title),
                                ce::Document(std::move(before)), ce::Document(std::move(after)));
       })});
-  using freeide::plugins::PanelNotifications;
-  const auto notifications = UseState(PanelNotifications{std::make_shared<const PanelNotifications::Show>(
-      [center = UseService<NotificationCenter>(), window = actions.window, dialog = actions.dialog,
-       title = panel.title](PanelNotifications::Tone tone, std::string message) {
-        if (!window.IsOpen() || message.empty()) return;
-        NotificationMessage bubble{.title = title, .text = std::move(message)};
-        if (tone != PanelNotifications::Tone::Success) {
-          const bool error = tone == PanelNotifications::Tone::Error;
-          bubble.tone = error ? NotificationTone::Error : NotificationTone::Warning;
-          bubble.duration = error ? 0.0 : 12.0;
-          bubble.details = [dialog, title, log = bubble.text] { ShowNotificationDetails(dialog, title, log); };
-        }
-        center->Show(std::move(bubble));
-      })});
   const auto mounted = UseState(std::shared_ptr<MountedSidePanel>{});
   const auto error = UseState(std::string{});
   const auto& colors = UseTheme().colors;
@@ -4461,9 +4470,8 @@ View PluginSidePanel(WorkbenchActions actions, std::shared_ptr<FilePlugins> plug
           IconButton(app::images::close, l10n::close).OnClick(close)}
           .With(Padding(EdgeInsets::Symmetric(8.0F, 2.0F)), CrossAlign(CrossAxisAlignment::Center)),
       Divider(),
-      ProjectPanelBody(std::move(project), Scope([viewer, notifications, body] {
-        return ProvideEnvironment(notifications.Get(), ProvideEnvironment(viewer.Get(), body));
-      }), std::move(file)),
+      ProjectPanelBody(std::move(project), PluginNotifications(panel.title,
+          ProvideEnvironment(viewer.Get(), std::move(body))), std::move(file)),
   }.With(Background(colors.surface_container_low), CrossAlign(CrossAxisAlignment::Stretch));
 }
 

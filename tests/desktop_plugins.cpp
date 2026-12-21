@@ -896,8 +896,14 @@ void FileCommandFlow(const File& package, const File& tool, const char* resource
   type_source("2");
   Wait(ui, preview_matches, "The open preview follows committed edits");
   Check(editor.One().value != before_preview, "Typing changes the source while previewing");
+  ui.Find(UiSelector::Key("fixture-preview")).Tap();
+  const auto notice = ui.Find(UiSelector::Text("Fixture preview error"));
+  Wait(ui, [&] { return notice.Exists(); }, "The preview can report an error through the window notification service");
   ui.Find(UiSelector::Key("close-editor-preview")).Tap();
   Wait(ui, [&] { return !ui.Find(UiSelector::Key("fixture-preview")).Exists(); }, "Close only the preview");
+  Check(notice.Exists(), "The host retains the error after unmounting its preview");
+  ui.Find(UiSelector::Key("notification-close-1")).Tap();
+  Wait(ui, [&] { return !notice.Exists(); }, "Dismiss the notification after the preview is gone");
   ui.Find(UiSelector::Key("source-editor")).Tap();
   ui.PressKey(Key::Z, {.control = true});
   Wait(ui, [&] { return editor.One().value == before_preview; }, "Closing a preview preserves source undo");

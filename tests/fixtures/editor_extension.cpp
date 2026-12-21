@@ -159,7 +159,11 @@ public:
   View Content() override {
     return Scope([] {
       const auto& preview = UseEnvironment<fp::EditorPreview>();
-      return Text(preview.text ? preview.filename + ":" + *preview.text : "Detached").Key("fixture-preview");
+      const auto notifications = UseEnvironment<fp::PanelNotifications>();
+      return Text(preview.text ? preview.filename + ":" + *preview.text : "Detached")
+          .OnClick([notifications] {
+            if (notifications.show) (*notifications.show)(fp::PanelNotifications::Tone::Error, "Fixture preview error");
+          }).Key("fixture-preview");
     });
   }
 private:
