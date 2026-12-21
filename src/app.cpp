@@ -402,6 +402,14 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
       plugins->package_work.Get() != FilePlugins::PackageWork::Changing &&
       plugins->package_work.Get() != FilePlugins::PackageWork::Installing;
   const auto plugin_revision = plugins ? plugins->revision.Get() : 0;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  const language::EditorUi language_ui{UsePopup(), options.focus, options.open_location,
+      UseString(l10n::lsp_definition), UseString(l10n::lsp_references), UseString(l10n::lsp_documentation),
+      UseString(l10n::lsp_format), UseString(l10n::lsp_format_selection), UseString(l10n::lsp_no_definition),
+      UseString(l10n::lsp_no_references), UseString(l10n::lsp_no_documentation), UseString(l10n::lsp_no_edits),
+      UseString(l10n::lsp_not_ready), UseString(l10n::lsp_cut), UseString(l10n::lsp_copy), UseString(l10n::lsp_paste),
+      UseString(l10n::lsp_select_all), UseString(l10n::lsp_open_link), UseString(l10n::lsp_copy_link)};
+#endif
   Lifecycle([=] {
     // A catalog revision can add factories to a previously empty mount. Release
     // the old sessions before attaching replacements, without depending on mount
@@ -410,9 +418,14 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     mount = nullptr;
     if (ready.Get() && plugin_available) {
       mount = std::make_shared<EditorPluginMount>(plugins, editor, options.local_path,
-                                                   editor_service->lsp_configuration);
+          editor_service->lsp_configuration
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+          , language_ui
+#endif
+          );
     }
-  }, ready, document_load_revision, plugin_available, plugin_revision, settings->lsp_revision.Get(), plugins, editor, options.local_path);
+  }, ready, document_load_revision, plugin_available, plugin_revision, settings->lsp_revision.Get(), plugins, editor, options.local_path,
+     std::string(UseEnvironment<Locale>().LanguageTag()));
   Lifecycle([mount] {
     return [mount] { if (mount.Get()) mount.Get()->Detach(); };
   });
@@ -474,6 +487,13 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     }
     return [navigation] { if (navigation) navigation->jump = {}; };
   }, navigation, editor, options.focus);
+  const auto target = navigation ? navigation->target.Get() : std::nullopt;
+  Lifecycle([=] {
+    if (!target || !options.active || !ready.Get()) return;
+    navigation->target = std::nullopt;
+    if (editor.GotoPosition(target->start)) editor.SetSelection(*target);
+    options.focus.RequestFocus();
+  }, target, ready.Get(), options.active, navigation, editor);
   Lifecycle([=] {
     auto read = std::make_shared<EditorStatusSource::Read>([=] {
       const auto position = cursor.Get();
@@ -537,6 +557,18 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
           editor_focused = focused;
           if (!focused && mount.Get()) mount.Get()->CancelCompletion();
         })
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+        .On<ce::EditorEvents::PointerPressed>([mount](const PointerEvent& event) {
+          const auto instance = mount.Get();
+          return instance && instance->language_editor && instance->language_editor->Pointer(event);
+        })
+        .On<ce::EditorEvents::ContextMenuItemClicked>([mount](const ce::ContextMenuItemClickEvent& event) {
+          if (const auto instance = mount.Get(); instance && instance->language_editor) instance->language_editor->Menu(event);
+        })
+        .On<ce::EditorEvents::ScrollChanged>([mount](const ce::ScrollChangedEvent&) {
+          if (const auto instance = mount.Get(); instance && instance->language_editor) instance->language_editor->Dismiss();
+        })
+#endif
         .On<ViewEvents::Hover>([editor, mount](const HoverEvent& event) {
           if (const auto instance = mount.Get()) {
             const auto position = event.type == HoverEventType::Leave ? std::nullopt : editor.GetTextPositionAt(event.position);

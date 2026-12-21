@@ -6,6 +6,9 @@
 #include <string>
 #include "file_plugins.h"
 #include "status_bar.h"
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+#include "../plugins/lsp/builtin.h"
+#endif
 
 namespace folio {
 
@@ -23,7 +26,14 @@ using EditorStatusItem = StatusBarEntry;
 class EditorPluginMount {
 public:
   EditorPluginMount(std::shared_ptr<FilePlugins> plugins, huxerui::codeeditor::EditorController editor,
-                    std::string path = {}, std::string lsp_configuration = {});
+                    std::string path = {}, std::string lsp_configuration = {}
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+                    , std::optional<language::EditorUi> ui = {}
+#endif
+                    );
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  std::shared_ptr<language::BuiltinEditor> language_editor;
+#endif
   void Changed(const huxerui::codeeditor::TextChangedEvent& change);
   ~EditorPluginMount();
   EditorPluginMount(const EditorPluginMount&) = delete;
@@ -40,7 +50,6 @@ private:
   class Session;
   struct CaretOverrides;
   std::shared_ptr<CaretOverrides> caret_;
-  std::vector<std::shared_ptr<freeide::plugins::EditorExtension>> builtins_;
   std::vector<std::shared_ptr<Session>> sessions_;
   std::vector<std::shared_ptr<EditorHandle>> handles_;
 };

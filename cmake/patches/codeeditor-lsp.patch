@@ -61,7 +61,14 @@
    /// @return True if items were shown.
 --- a/src/codeeditor/codeeditor.cpp
 +++ b/src/codeeditor/codeeditor.cpp
-@@ -1454,6 +1454,11 @@
+@@ -1344,4 +1344,6 @@
+   bool HandlePointer(const PointerEvent& event) {
++    if (event.type == PointerEventType::Down &&
++        events_.Emit<EditorEvents::PointerPressed>(event).value_or(false)) return true;
+     if (event.device_kind != PointerDeviceKind::Touch) {
+       if (event.changed_button == PointerButton::Secondary) return false;
+       if (event.type == PointerEventType::Down) mouse_pointer_active_ = true;
+@@ -1454,6 +1456,11 @@
      if (!RemoveProvider(completion_providers_, provider)) return false;
      DismissCompletion();
      return true;
@@ -73,7 +80,7 @@
    }
  
    bool TriggerCompletion(CompletionTriggerKind kind = CompletionTriggerKind::Invoked, std::string character = {}) {
-@@ -3115,6 +3120,10 @@
+@@ -3115,6 +3122,10 @@
    return state_->Invoke([&](EditorSession& editor) { return editor.RemoveNewLineProvider(provider); });
  }
  
@@ -84,3 +91,12 @@
  bool EditorController::TriggerCompletion() const {
    return state_->Invoke([](EditorSession& editor) { return editor.TriggerCompletion(); });
  }
+--- a/include/huxerui/codeeditor/events.h
++++ b/include/huxerui/codeeditor/events.h
+@@ -168,4 +168,6 @@
+ struct EditorEvents {
++  /// Receives editor-local presses before the editor captures them. Return true to skip the default press.
++  struct PointerPressed : Event<bool(const PointerEvent&)> {};
+   /// The document text changed.
+   struct TextChanged : Event<void(const TextChangedEvent&)> {};
+   /// The active caret position changed.

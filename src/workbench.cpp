@@ -723,6 +723,7 @@ public:
   void ShowPathFolder(FileSource folder) const;
   void RemoveExternalFolder(const Entry& folder) const;
   void OpenKnown(Target target, Entry source_folder = {}) const;
+  void OpenLocation(File file, ce::TextRange range) const;
   void OpenActivated() const;
   bool CanDrop() const;
   bool HoverDrop(const DesktopDropPreview& preview) const;
@@ -1578,6 +1579,20 @@ void WorkbenchActions::OpenKnown(Target target, Entry source_folder) const {
       co_await self.OpenTargets(std::vector{target}, source_folder);
     });
   }
+}
+
+void WorkbenchActions::OpenLocation(File file, ce::TextRange range) const {
+  if (!Available()) return;
+  auto target = std::make_shared<DocumentFile>(DocumentFile{FileSource(file, FileType::File, true), {}, {}});
+  Launch(true, [self = *this, target, range]() -> Task<void> {
+    auto result = co_await self.OpenTarget(target, {}, {});
+    if (auto* opened = std::get_if<OpenedDocument>(&result)) {
+      opened->tab->status_source->navigation->target = range;
+      if (opened->owner->window) opened->owner->window->Activate();
+    } else {
+      self.ShowOpenFailures({std::get<OpenFailure>(std::move(result))});
+    }
+  });
 }
 
 void WorkbenchActions::OpenActivated() const {
@@ -3315,6 +3330,7 @@ View CodeDocumentPage(WorkbenchActions actions, Tab tab, bool active) {
       .command_shortcut = [actions, tab](const KeyEvent& event) {
         return ExecuteCommandShortcut(actions, tab, event);
       },
+      .open_location = [actions](File file, ce::TextRange range) { actions.OpenLocation(std::move(file), range); },
 #endif
   }).With(Grow());
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS

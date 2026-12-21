@@ -70,6 +70,36 @@ void CheckSavedChanges() {
   Check(editor.SetDiffOriginal(std::nullopt) && !editor.GetDiffResult(), "Cannot hide the comparison");
 }
 
+void CheckSymbolPress() {
+  static const ce::EditorController editor;
+  static std::optional<ce::TextPosition> pressed;
+  const Application app([] {
+    return ce::CodeEditor(editor, {.document = "call();\nvoid call() {}"})
+        .On<ce::EditorEvents::PointerPressed>([](const PointerEvent& event) {
+          if (event.changed_button != PointerButton::Primary || !event.modifiers.control) return false;
+          pressed = editor.GetTextPositionAt(event.position);
+          return true;
+        }).With(Padding(20.0F));
+  }, {.show_debug_overlay = false});
+  UiTest ui(app, {.viewport = {400, 240}});
+  ui.Pump();
+  const auto location = editor.GetPositionRect({1, 6});
+  Check(location.has_value(), "Cannot find the symbol on the second line");
+  const Point point{20.0F + location->x, 20.0F + location->y + location->height / 2};
+  for (const auto phase : {PointerEventType::Down, PointerEventType::Up}) {
+    ui.SendPointer({.type = phase, .pointer_id = 7, .position = point, .device_kind = PointerDeviceKind::Mouse,
+                    .changed_button = PointerButton::Primary,
+                    .pressed_buttons = phase == PointerEventType::Down ? PointerButton::Primary : PointerButton::None,
+                    .modifiers = {.control = true}});
+  }
+  ui.Pump();
+  Check(pressed == ce::TextPosition{1, 6}, "Ctrl+click must report an editor-local position");
+  Check(editor.GetCursorPosition() == ce::TextPosition{0, 0}, "A consumed press must skip normal selection");
+  ui.TapAt(point, {.device_kind = PointerDeviceKind::Mouse});
+  ui.Pump();
+  Check(editor.GetCursorPosition() == pressed, "Plain click must still place the caret");
+}
+
 void CheckCaretShapes() {
   static const ce::EditorController editor;
   const auto theme = CaretTheme();
@@ -139,6 +169,7 @@ int main() {
   try {
     CheckCaretShapes();
     CheckSavedChanges();
+    CheckSymbolPress();
     return 0;
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

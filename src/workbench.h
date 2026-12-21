@@ -30,6 +30,7 @@ struct SourceNavigation {
   std::string language;
   huxerui::WorkerSequence worker;
   std::function<void(std::size_t)> jump;
+  huxerui::State<std::optional<huxerui::codeeditor::TextRange>> target{std::nullopt};
 };
 
 struct PathSegment {
@@ -67,6 +68,7 @@ struct SourceEditorOptions {
   std::function<void(huxerui::codeeditor::DocumentSnapshot)> changed;
   std::shared_ptr<EditorStatusSource> status_source;
   std::function<bool(const huxerui::KeyEvent&)> command_shortcut;
+  std::function<void(huxerui::File, huxerui::codeeditor::TextRange)> open_location;
 };
 
 huxerui::View SourceEditorPane(huxerui::codeeditor::EditorController editor, SourceEditorOptions options);

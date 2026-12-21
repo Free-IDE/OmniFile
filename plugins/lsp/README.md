@@ -1,6 +1,6 @@
 # OmniFile LSP
 
-The desktop app currently builds this extension in as its C and C++ language service. OmniFile uses Lib-CodeEditor’s `LspClient` and `LspEditorBinding` to launch the server, synchronize the document, display diagnostics and provide completion. The extension does not embed a second LSP client.
+The desktop app includes this extension for servers configured in `lsp.json`. OmniFile uses Lib-CodeEditor’s `LspClient` and `LspEditorBinding` to launch the server, synchronize the document, display diagnostics and provide completion. The extension does not embed a second LSP client.
 
 ## Try C or C++
 
@@ -8,15 +8,27 @@ The desktop app currently builds this extension in as its C and C++ language ser
 
 2. Open a saved local C or C++ file.
 3. Type a member access such as `point.` or pause while typing an identifier. Press **Ctrl+Space** for explicit completion and **Tab** to accept a suggestion. CodeEditor handles server trigger characters, edits and completion details. OmniFile also requests completion after 180 ms of idle identifier input.
-4. Click **LSP** in the status bar to see the server and first diagnostic. A Braille spinner indicates startup and stays visible until clangd publishes its first diagnostics, including an empty result for a clean file. The panel shows amber while loading, green when connected and red if stopped or unavailable. Use the panel to stop, start or retry. Closing the tab releases the binding and stops its server. Unsaved edits stay in the editor.
+4. Click **LSP** in the status bar to see the server and first diagnostic. A Braille spinner indicates startup and stays visible until clangd publishes its first diagnostics, including an empty result for a clean file. The panel shows amber while loading, green when connected and red if stopped or unavailable. Use the panel to stop, start or retry. Closing a tab releases its binding. The server stops when the last editor using it closes. Unsaved edits stay in the editor.
 
-The extension owns the editor-facing language-service commands. It requests hover information when the pointer moves over source and exposes the returned text through the LSP status item tooltip. F12 selects an in-file definition. Shift+F12 selects the first in-file reference. The host brokers asynchronous Lib-CodeEditor requests and rejects replies after the document revision or caret has changed. Definition and reference results in other files are currently skipped because the editor session does not yet expose workspace document navigation. A dedicated hover card and a navigable reference-results panel remain to be added.
+## Navigation and formatting
 
-Each matching editor starts one server. Untitled documents and read-only previews are skipped. OmniFile sets `max_document_bytes` to zero to allow files above the library's default 8 MiB limit. The library reads the initial snapshot on a worker and sends edits in order. Servers that use full synchronization can require considerably more time and memory on large files.
+Hover over a symbol for its signature and documentation. Diagnostics at the same position appear first. On a touch screen, long-press the symbol and choose **Show Documentation**. The same commands are available on right-click.
+
+| Gesture | Result |
+| --- | --- |
+| Ctrl+click a use | Jump to its definition. Choose from a list if the server returns multiple definitions. |
+| Ctrl+click a definition | Show references beside the caret. Select a result to open that file and select the matching range. |
+| F12 | Go to definition. |
+| Shift+F12 | Show references even when invoked at a use. |
+| Ctrl+Alt+L or Shift+Alt+F | Format the selection or the entire document if nothing is selected. Undo the batch with Ctrl+Z. |
+
+The context menu also offers **Format Document** when a selection exists. Formatting uses the language and editor indentation settings. Results depend on server capabilities. Navigation opens local file URIs only. Virtual documents such as `jdt:` class files require a separate content provider.
+
+Editors with the same workspace root, executable and arguments share a server. Untitled documents and read-only previews are skipped. OmniFile sets `max_document_bytes` to zero to allow files above the library's default 8 MiB limit. The library reads the initial snapshot on a worker and sends edits in order. Servers that use full synchronization can require considerably more time and memory on large files.
 
 ## Language profiles
 
-Open **Settings → LSP language servers → Edit lsp.json** or choose **omnifile.lsp** in the plugin manager. The built-in extension creates `lsp.json` in OmniFile’s user data directory on first use. Saving that file in OmniFile reapplies the rules to open editors. For edits made in another application, reopen the source tab. A configuration error appears in the LSP status tooltip.
+Open **Settings → LSP language servers → Edit lsp.json**. The built-in extension creates `lsp.json` in OmniFile’s user data directory on first use. Saving that file in OmniFile reapplies the rules to open editors. For edits made in another application, reopen the source tab. A configuration error appears in the LSP status tooltip.
 
 `schema` is `1`. The `servers` array is ordered. This example gives a project-specific service precedence over a single-file fallback.
 

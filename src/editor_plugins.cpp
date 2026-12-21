@@ -1,9 +1,6 @@
 #include "editor_plugins.h"
 
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
-#ifdef FREEIDE_HAS_BUILTIN_LSP
-#include "../plugins/lsp/builtin.h"
-#endif
 #include <freeide_editor.h>
 #include <huxerui/codeeditor/lsp.h>
 #include <chrono>
@@ -12,11 +9,50 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace folio {
 namespace ce = huxerui::codeeditor;
 namespace fp = freeide::plugins;
+
+// One connection per workspace. Each tab retains its own document binding. In
+// particular two Java tabs cannot launch two JDTLS processes on one -data path.
+struct WorkspaceServer {
+  std::shared_ptr<ce::LspClient> client;
+  huxerui::TaskHandle start;
+  std::exception_ptr failure;
+  std::size_t users = 0;
+  bool starting = true;
+};
+
+namespace {
+std::shared_ptr<WorkspaceServer> AcquireServer(const fp::LanguageServerOptions& config,
+                                                const huxerui::TaskScope& ui) {
+  using Key = std::tuple<std::string, std::string, std::vector<std::string>>;
+  static std::map<Key, std::weak_ptr<WorkspaceServer>> connections;
+  std::erase_if(connections, [](const auto& pair) { return pair.second.expired(); });
+  auto& entry = connections[{config.root, config.executable, config.arguments}];
+  auto server = entry.lock();
+  if (!server || !server->users || (!server->starting && !server->client->IsRunning())) {
+    ce::LspClientOptions options;
+    options.executable = config.executable;
+    options.arguments = config.arguments;
+    if (!config.root.empty()) options.root_uri = huxerui::File(config.root).ToUri();
+    options.max_document_bytes = 0;
+    server = std::make_shared<WorkspaceServer>();
+    server->client = std::make_shared<ce::LspClient>(std::move(options));
+    entry = server;
+    server->start = ui.Launch([server]() -> huxerui::Task<void> {
+      try { co_await server->client->StartAsync(); }
+      catch (...) { server->failure = std::current_exception(); }
+      server->starting = false;
+    });
+  }
+  ++server->users;
+  return server;
+}
+} // namespace
 
 struct EditorPluginMount::CaretOverrides {
   ce::CaretShape Latest() const {
@@ -178,7 +214,12 @@ public:
     RefreshStatuses();
     return true;
   }
-  void PinExtension(std::weak_ptr<void> handle) { handle_ = std::move(handle); }
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  void PinExtension(const std::shared_ptr<language::BuiltinEditor>& extension) {
+    handle_ = extension;
+    language_editor_ = extension;
+  }
+#endif
   bool StartLanguageServer(fp::LanguageServerOptions options) override {
     auto name = options.executable;
     return StartConfiguredServer(std::move(options), std::move(name));
@@ -250,6 +291,7 @@ public:
     });
     return true;
   }
+  ce::LspEditorBinding* Binding() { return binding_ && binding_->IsOpen() ? &*binding_ : nullptr; }
   void CancelCompletion() { completion_.Cancel(); }
   Report TrackService(std::string id, std::string name) override {
     if (!Alive() || !items_.contains(id) || name.empty() || name.size() > 128) return {};
@@ -333,17 +375,13 @@ private:
   void StartServer() {
     report_ = TrackService("activity", server_name_);
     if (!report_) return;
-    ce::LspClientOptions options;
-    options.executable = server_->executable;
-    options.arguments = server_->arguments;
-    if (!server_->root.empty()) options.root_uri = huxerui::File(server_->root).ToUri();
-    options.max_document_bytes = 0;
-    client_ = std::make_shared<ce::LspClient>(std::move(options));
+    client_ = AcquireServer(*server_, ui_);
     service_task_ = ui_.Launch([self = shared_from_this(), client = client_]() -> huxerui::Task<void> {
       try {
-        co_await client->StartAsync();
+        while (client->starting) co_await huxerui::Delay(std::chrono::milliseconds(40));
         if (self->client_ != client) co_return;
-        self->binding_.emplace(*client, self->editor_);
+        if (client->failure) std::rethrow_exception(client->failure);
+        self->binding_.emplace(*client->client, self->editor_);
         if (!self->binding_->OpenDocument(huxerui::File(self->path_).ToUri(), self->server_->language)) {
           throw std::runtime_error("Cannot open this document with the language server");
         }
@@ -365,23 +403,34 @@ private:
         throw std::runtime_error("Language server disconnected");
       } catch (const std::exception& error) {
         if (self->client_ != client) co_return;
-        self->completion_.Cancel();
-        self->binding_.reset();
-        self->client_.reset();
+        self->CloseBinding();
+        self->ReleaseServer();
         self->report_(Phase::Failed, error.what());
       }
     });
   }
-  void StopServer() {
+  void CloseBinding() {
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+    if (auto extension = language_editor_.lock()) extension->Reset();
+#endif
     completion_.Cancel();
     command_.Cancel();
     hover_.Cancel();
     hover_position_.reset();
-    service_task_.Cancel();
     binding_.reset();
+  }
+  void StopServer() {
+    service_task_.Cancel();
+    CloseBinding();
     if (!client_) return;
     report_(Phase::Stopped, {});
-    ui_.Launch([client = std::exchange(client_, {})]() -> huxerui::Task<void> {
+    ReleaseServer();
+  }
+  void ReleaseServer() {
+    auto server = std::exchange(client_, {});
+    if (!server || --server->users) return;
+    server->start.Cancel();
+    ui_.Launch([client = server->client]() -> huxerui::Task<void> {
       try { co_await client->StopAsync(); }
       catch (const std::exception&) { /* The client closes a disconnected transport on destruction. */ }
     });
@@ -468,6 +517,9 @@ private:
   ce::EditorController editor_;
   std::string package_;
   std::weak_ptr<void> handle_;
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  std::weak_ptr<language::BuiltinEditor> language_editor_;
+#endif
   std::map<std::string, fp::StatusItem, std::less<>> items_;
   std::shared_ptr<CaretOverrides> caret_;
   struct ServiceTrack {
@@ -482,7 +534,7 @@ private:
   huxerui::TaskScope ui_;
   std::string server_name_;
   std::optional<fp::LanguageServerOptions> server_;
-  std::shared_ptr<ce::LspClient> client_;
+  std::shared_ptr<WorkspaceServer> client_;
   std::optional<ce::LspEditorBinding> binding_;
   huxerui::TaskHandle service_task_, completion_, command_, hover_;
   std::optional<fp::EditorPosition> hover_position_;
@@ -496,20 +548,27 @@ private:
 };
 
 EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::EditorController editor,
-                                     std::string path, std::string lsp_configuration)
+                                     std::string path, std::string lsp_configuration
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+                                     , std::optional<language::EditorUi> ui
+#endif
+                                     )
     : caret_(std::make_shared<CaretOverrides>()) {
 #ifdef FREEIDE_HAS_BUILTIN_LSP
-  {
+  if (ui) {
     auto session = std::make_shared<Session>(editor, language::builtin_id, std::weak_ptr<void>{}, caret_, path);
     auto candidate = language::CreateBuiltinExtension(std::move(lsp_configuration),
         [weak = std::weak_ptr(session)](fp::LanguageServerOptions options, std::string name) {
           const auto owner = weak.lock();
           return owner && owner->StartConfiguredServer(std::move(options), std::move(name));
+        }, editor, std::move(*ui), [weak = std::weak_ptr(session)] {
+          const auto owner = weak.lock();
+          return owner ? owner->Binding() : nullptr;
         });
     session->PinExtension(candidate);
     try {
       candidate->Attach(session);
-      builtins_.push_back(std::move(candidate));
+      language_editor = std::move(candidate);
       sessions_.push_back(std::move(session));
     } catch (...) {
       session->Invalidate();
@@ -534,15 +593,17 @@ EditorPluginMount::EditorPluginMount(std::shared_ptr<FilePlugins> plugins, ce::E
   }
 }
 void EditorPluginMount::Changed(const ce::TextChangedEvent& change) {
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (language_editor) language_editor->Dismiss();
+#endif
   for (const auto& session : sessions_) session->Changed(change);
 }
 EditorPluginMount::~EditorPluginMount() { Detach(); }
 void EditorPluginMount::Detach() {
   for (const auto& session : sessions_) session->Invalidate();
-  for (auto& extension : builtins_) {
-    try { extension->Detach(); } catch (...) {}
-  }
-  builtins_.clear();
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (auto extension = std::exchange(language_editor, {})) extension->Detach();
+#endif
   for (auto& handle : handles_) {
     try { (*handle)->Detach(); } catch (...) {}
   }
@@ -554,10 +615,9 @@ void EditorPluginMount::CancelCompletion() {
 bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
   if (event.type == huxerui::KeyEventType::Down && (event.key == huxerui::Key::Escape || event.key == huxerui::Key::Space))
     CancelCompletion();
-  for (const auto& extension : builtins_) {
-    try { if (extension->HandleKey(event)) return true; }
-    catch (...) { Detach(); return false; }
-  }
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (language_editor && language_editor->HandleKey(event)) return true;
+#endif
   for (const auto& handle : handles_) {
     try { if ((*handle)->HandleKey(event)) return true; }
     catch (...) { Detach(); return false; }
@@ -565,22 +625,15 @@ bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
   return false;
 }
 void EditorPluginMount::Hover(std::optional<fp::EditorPosition> position) {
-  for (const auto& extension : builtins_) {
-    try { extension->HandleHover(position); }
-    catch (...) { Detach(); return; }
-  }
+#ifdef FREEIDE_HAS_BUILTIN_LSP
+  if (language_editor) language_editor->HandleHover(position);
+#endif
   for (const auto& handle : handles_) {
     try { (*handle)->HandleHover(position); }
     catch (...) { Detach(); return; }
   }
 }
 std::string EditorPluginMount::Status() const {
-  for (const auto& extension : builtins_) {
-    try {
-      const auto status = extension->Status();
-      if (!status.empty()) return status;
-    } catch (...) {}
-  }
   for (const auto& handle : handles_) {
     try { return (*handle)->Status(); } catch (...) {}
   }

@@ -248,7 +248,7 @@ if(NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     target_link_libraries(${PROJECT_NAME} PRIVATE freeide_builtin_terminal)
     target_compile_definitions(${PROJECT_NAME} PRIVATE FREEIDE_HAS_BUILTIN_TERMINAL=1)
     if (HUXERUI_CODEEDITOR_BUILD_LSP AND TARGET HuxerUI::CodeEditorLSP)
-        add_library(freeide_builtin_lsp STATIC plugins/lsp/plugin.cpp plugins/lsp/profile.cpp)
+        add_library(freeide_builtin_lsp STATIC plugins/lsp/plugin.cpp plugins/lsp/profile.cpp plugins/lsp/interaction.cpp)
         target_compile_features(freeide_builtin_lsp PRIVATE cxx_std_20)
         target_compile_definitions(freeide_builtin_lsp PRIVATE FREEIDE_LSP_BUILTIN=1)
         target_include_directories(freeide_builtin_lsp PRIVATE
