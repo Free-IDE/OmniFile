@@ -27,7 +27,7 @@ OmniFile 关注文件的打开、阅读、定位、对照和预览。它不以�
 
 ## 平台
 
-桌面发布配置覆盖 Windows x86_64、Linux x86_64 与 ARM64、macOS x86_64 与 ARM64。每个版本的实际发布文件和系统要求以[下载页面](https://free-ide.github.io/OmniFile/)及对应发行说明为准。Android、iOS 和 Web 有构建配置，仍属于实验性目标，不能据此推断已完成正式支持。
+桌面发布配置覆盖 Windows x86_64、Linux x86_64 与 ARM64、macOS x86_64 与 ARM64。每个版本的实际发布文件和系统要求以[下载页面](https://free-ide.github.io/OmniFile/)及对应发行说明为准。Web 构建仍处于实验阶段。
 
 ## 下载与使用
 

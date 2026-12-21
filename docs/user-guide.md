@@ -22,7 +22,7 @@ Select a symbol in **Outline** to jump to its definition. The bottom breadcrumb 
 
 ## Opening and saving files
 
-OmniFile opens text files from Windows File Explorer, macOS Finder, and Files on iOS. The Windows installer adds OmniFile to **Open with**. Opening a file starts OmniFile or opens it in the running app. If OmniFile can identify an already open file, it switches to its tab.
+OmniFile opens text files from Windows File Explorer and macOS Finder. The Windows installer adds OmniFile to **Open with**. Opening a file starts OmniFile or opens it in the running app. If OmniFile can identify an already open file, it switches to its tab.
 
 Desktop windows have independent tabs and sidebars. **Recently opened** is shared across windows. When saving back to an external file, **Save** checks the original for changes. **Save as…** creates and binds a file in a writable directory.
 
@@ -34,7 +34,7 @@ With the [Git plugin](plugins.md), open a repository folder, then select a file 
 
 ## Find and replace
 
-Open **Find** and expand **Find and replace**. The desktop shortcut is **Command+R** on macOS or **Ctrl+R** on Windows and Linux. On Android, **Ctrl+R** works with a physical keyboard. Use the find bar on the Web to leave the browser reload shortcut available.
+Open **Find** and expand **Find and replace**. The desktop shortcut is **Command+R** on macOS or **Ctrl+R** on Windows and Linux. Use the find bar on the Web to leave the browser reload shortcut available.
 
 Search matches literal, case-sensitive text. Leave **Replace with** empty to delete matching text.
 
@@ -48,7 +48,7 @@ Open **Terminal** near the bottom of the left sidebar to start the first shell. 
 
 OmniFile bundles [Lib-Terminal](https://github.com/HuxerUI/Lib-Terminal/tree/cbf4c36288f20bdf699c7521f146c715a5f88e2b). No plugin installation is required.
 
-Android, iOS and Web provide a clearly labeled **Application commands** console (`help`, `clear`, `pwd`, `project`, `echo`), because upstream does not provide local shell/PTY support on these platforms. See the [terminal module guide](../plugins/terminal/README.md) for lifecycle and platform details.
+Web builds provide a clearly labeled **Application commands** console (`help`, `clear`, `pwd`, `project`, `echo`), because upstream does not provide local shell/PTY support in a browser. See the [terminal module guide](../plugins/terminal/README.md) for lifecycle and platform details.
 
 ## Workspace restoration
 
@@ -60,7 +60,7 @@ When upgrading from an earlier release, legacy formatted-document and package ta
 
 Open **Settings** from the sidebar or **File actions**. **Appearance** offers eight themes, **Follow system**, and a UI font scale from 85% to 150%. The editor text size is configured separately. **Editor** controls text size. In **Keyboard**, choose a command and press a combination on a physical keyboard to replace its current shortcuts. Confirming a conflict removes just the overlapping combination from the other command. Clear or restore a command from its shortcut dialog, or use **Restore all defaults** in the keyboard settings. Preferences apply immediately across windows and are restored on launch.
 
-On desktop, open **Command palette…** from **File actions**, or press **Command+Shift+P** on macOS or **Ctrl+Shift+P** on other platforms. Search by command name or a common Chinese alias. Results show the current shortcut and whether the action can run at the current caret or selection. Use the arrow keys and Enter to run a result, or select it directly. Android and iOS omit the menu entry and the **Keyboard** settings page. The shortcuts, including the palette binding, remain available with a physical keyboard.
+On desktop, open **Command palette…** from **File actions**, or press **Command+Shift+P** on macOS or **Ctrl+Shift+P** on other platforms. Search by command name or a common Chinese alias. Results show the current shortcut and whether the action can run at the current caret or selection. Use the arrow keys and Enter to run a result, or select it directly.
 
 OmniFile follows the system language. Its interface supports English, Simplified Chinese, Japanese, Korean, German, French, and Spanish. English is the fallback.
 

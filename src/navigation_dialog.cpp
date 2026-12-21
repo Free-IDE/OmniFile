@@ -17,7 +17,6 @@ std::string Fold(std::string text) {
 
 [[huxerui::composable]]
 View SettingsControls(View panel, const ThemeSpec& theme) {
-  if (IsMobilePlatform()) return panel;
   auto field = UseEnvironment<TextFieldStyle>();
   field.outlined.minimum_height = 38.0F;
   field.padding = EdgeInsets::Symmetric(9.0F, 6.0F);
@@ -67,7 +66,7 @@ View SettingsSearch(State<TextEditingValue> query, StringVariant label, std::str
   const auto& theme = UseTheme();
   auto style = UseEnvironment<TextFieldStyle>();
   style.show_label = false;
-  style.outlined.minimum_height = IsMobilePlatform() ? 44.0F : desktop::TabStrip(theme) + 2.0F;
+  style.outlined.minimum_height = desktop::TabStrip(theme) + 2.0F;
   style.outlined.background = theme.colors.surface_container_low;
   style.outlined.corner_radii = CornerRadii{theme.shapes.extra_small};
   style.padding = EdgeInsets::Symmetric(8.0F, 4.0F);
@@ -99,7 +98,6 @@ View NavigationDialog(DialogContext context, StringVariant title, std::vector<Na
   const auto selected = UseState(std::move(initial_page));
   const auto query = UseState(TextEditingValue{});
   const bool compact = UseViewportClass() == ViewportClass::Compact;
-  const bool touch = IsMobilePlatform();
   const auto search = Fold(query->text);
   std::vector<std::size_t> matches;
   for (std::size_t i = 0; i < pages.size(); ++i) {
@@ -125,7 +123,7 @@ View NavigationDialog(DialogContext context, StringVariant title, std::vector<Na
         compact ? View{} : Image(page.icon.value_or(app::images::extensions)).Tint(tint)
             .With(Frame{.width = desktop::icon, .height = desktop::icon}, Semantics{.hidden = true}),
         compact ? View(label) : std::move(label).With(Grow()),
-    }.With(Frame{.min_height = (touch || compact) ? 44.0F : desktop::TabStrip(theme)},
+    }.With(Frame{.min_height = compact ? 44.0F : desktop::TabStrip(theme)},
               Padding(EdgeInsets::Symmetric(9.0F, 4.0F)), Spacing(8.0F),
               CrossAlign(CrossAxisAlignment::Center), CornerRadius(theme.shapes.extra_small),
               Background(current ? colors.primary_container : Color::Transparent()),
@@ -178,7 +176,7 @@ View NavigationDialog(DialogContext context, StringVariant title, std::vector<Na
   auto actions = Row{
       Row{footer}.With(Grow()),
       PrimaryAction(Button(l10n::done).OnClick(dismiss), theme)
-          .With(Frame{.min_width = 72.0F, .min_height = touch ? 44.0F : desktop::TabStrip(theme)},
+          .With(Frame{.min_width = 72.0F, .min_height = desktop::TabStrip(theme)},
                 Semantics{.identifier = "settings-done"}),
   }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center));
   auto panel = ScrollableDialogPanel(

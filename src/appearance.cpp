@@ -3,10 +3,6 @@
 #include <algorithm>
 #include <array>
 
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
-
 #include <huxerui/navigation.h>
 #include <huxerui/presentation.h>
 
@@ -233,20 +229,12 @@ Color PendingEditsColor(ThemeBrightness brightness) {
   return brightness == ThemeBrightness::Dark ? Rgb(0xE2B780) : Rgb(0x935B20);
 }
 
-bool IsMobilePlatform() {
-#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IOS)
-  return true;
-#else
-  return false;
-#endif
-}
-
 View PrimaryAction(View button, const ThemeSpec& theme) {
   return std::move(button).With(Background(theme.colors.primary), Foreground(theme.colors.on_primary));
 }
 
 Frame DialogActionFrame() {
-  return {.min_width = 76.0F, .min_height = IsMobilePlatform() ? 44.0F : 36.0F};
+  return {.min_width = 76.0F, .min_height = 36.0F};
 }
 
 View DialogPanel(View content, const ThemeSpec& theme, float width) {

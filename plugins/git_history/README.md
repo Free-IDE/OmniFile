@@ -4,11 +4,11 @@ Install the native `.hpk` bundle for your platform in **Settings → Plugins →
 
 The panel reads up to 200 commits reachable from HEAD, local branches and locally stored remote-tracking branches. It shows parent and merge edges in topological order. The plugin runs locally with a statically linked libgit2 and requires no Git executable. It reads commit history without changing the repository.
 
-The plugin reads local project directories directly. When an Android project uses a document provider, the provider must expose the `.git` directory or the contents of a bare repository. The plugin copies Git metadata to temporary app storage for reading. Android snapshots support ordinary SHA-1 repositories with loose or packed objects and use at most 1 GiB of storage. Linked worktrees, alternate object stores and reftable repositories are outside the Android snapshot format.
+The plugin reads local project directories directly.
 
 ## Build
 
-Use CMake 3.24 or newer and the same HuxerUI SDK, compiler ABI and configuration as the target OmniFile build. Publish the app SDK with `OmniFile-plugin-sdk`. Configure this directory with the matching platform toolchain and set `HUXERUI_HOME` and `FREEIDE_PLUGIN_SDK`. For Android arm64, use the matching NDK, `ANDROID_ABI=arm64-v8a` and `ANDROID_STL=c++_shared`.
+Use CMake 3.24 or newer and the same HuxerUI SDK, compiler ABI and configuration as the target OmniFile build. Publish the app SDK with `OmniFile-plugin-sdk`. Configure this directory with the matching platform toolchain and set `HUXERUI_HOME` and `FREEIDE_PLUGIN_SDK`.
 
 ```sh
 cmake --build BUILD_DIR --config CONFIG --target freeide-git-history-package

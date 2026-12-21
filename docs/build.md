@@ -17,7 +17,7 @@ For an existing checkout, run `git submodule update --init --recursive`.
 
 The [desktop setup action](../.github/actions/setup-desktop/action.yml) selects the compiler and checks the host with `huxerui doctor`. OmniFile uses the [CMake build system](https://github.com/HuxerUI/HuxerUI/blob/v0.8.0/docs/guide/getting-started.md#select-the-build-system). The [mcpp setup action](https://github.com/mcpp-community/setup-mcpp/tree/v1.0.1) is for the modules build, so desktop jobs skip mcpp and xlings.
 
-The app and the four native plugins use the same targets. On Linux and macOS, run `uname -m` before choosing an archive. Use `arm64` for `aarch64` or `arm64`, and `x86_64` for Intel or AMD x64. Install plugins matching the running app. The Windows SDK in [HuxerUI 0.8.0](https://github.com/HuxerUI/HuxerUI/releases/tag/v0.8.0) ships x64 only. Windows on ARM requires x64 emulation for both the app and its plugins.
+The [official plugin workflow](../.github/workflows/official-plugins.yml) builds the six repositories in the [revision list](../.github/official-plugins.lock) and the HTML preview against the release SDK. LeetCode currently builds on Linux and macOS. The other six plugins cover all five desktop targets. On Linux and macOS, run `uname -m` before choosing an archive. Use `arm64` for `aarch64` or `arm64`, and `x86_64` for Intel or AMD x64. Install plugins matching the running app. The Windows SDK in [HuxerUI 0.8.0](https://github.com/HuxerUI/HuxerUI/releases/tag/v0.8.0) ships x64 only. Windows on ARM requires x64 emulation for both the app and its plugins.
 
 | Runner | Setup and upstream requirements |
 | --- | --- |
@@ -93,13 +93,12 @@ On Linux, local files of at least 1 MiB use a private memory-backed mapping when
 
 For large-file measurements, check the compiler flags with `ninja -C build/linux -t commands OmniFile`. A reused CMake cache may retain `-O0` even in Release. Configure a fresh Release directory or clear cached overrides with `cmake -S . -B build/linux -U CMAKE_C_FLAGS_RELEASE -U CMAKE_CXX_FLAGS_RELEASE` and rebuild.
 
-## Run on macOS and Android
+## Run on macOS
 
-Run these commands from the repository root. The Android example selects Java 17 on macOS. The Android application ID remains `com.xiaoa.freeide` to preserve update identity across the product rename.
+From the repository root, run the following command.
 
 ```sh
 huxerui run macos --config debug
-huxerui run android --config debug --abi arm64-v8a --java-home "$(/usr/libexec/java_home -v 17)"
 ```
 
 ## Build from a separate app directory
@@ -121,11 +120,6 @@ CC=clang-19 CXX=clang++-19 cmake -S /path/to/freeide-app -B /path/to/build -G Ni
 cmake --build /path/to/build --target OmniFile
 ```
 
-When using `huxerui` to build or package, export the same values in the invoking shell so library graph discovery and the native build use the same editor choices. Start with clean build directories if they contain different explicit CMake overrides. This applies to Android's Gradle build and iOS's Xcode build. For example, run this from the extracted app root with the Android SDK and NDK configured.
-
-```sh
-FOLIO_FETCH_CODEEDITOR=ON \
-  huxerui build android --sdk "$HUXERUI_HOME" --abi arm64-v8a --config release
-```
+When using `huxerui` to build or package, export the same values in the invoking shell so library graph discovery and the native build use the same editor choices. Start with clean build directories if they contain different explicit CMake overrides.
 
 The Lib-CodeEditor fetch uses upstream commit `265aa782f0590274f9c5d6bcd32ea864d6fe06b6`, matching the repository's submodule. The private build copy adds two small LSP integration hooks. They distinguish a clean diagnostic publication from pending analysis and let idle typing request completion without replacing an active request or stealing focus.

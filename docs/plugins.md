@@ -33,7 +33,7 @@ For a new version of the same plugin, run `OmniFile plugin update ./my-plugin.hp
 
 ## Develop a plugin
 
-OmniFile supports in-process file handlers, icon themes, and side panels on Windows, Android and [opt-in Linux builds](build.md#enable-linux-plugins). Use CMake 3.24 or later. Build the `OmniFile-plugin-sdk` target to publish the headers and ABI stamp for your platform. Android plugin builds also use the shared runtime published by that target and `ANDROID_STL=c++_shared`. See the [standalone `.note` example](../plugins/note/README.md) for a Windows file handler.
+OmniFile supports in-process file handlers, icon themes, and side panels on Windows, macOS and [Linux](build.md#enable-linux-plugins). Use CMake 3.24 or later. Build the `OmniFile-plugin-sdk` target to publish the headers and ABI stamp for your platform. See the [standalone `.note` example](../plugins/note/README.md) for a Windows file handler.
 
 Build each platform normally, then use the matching upstream `hpk bundle PACKAGE_DIR... --output my-plugin.hpk` tool. Distribution uses upstream `bundle.json` and `targets/<target>/` payloads directly. See the [native bundle migration guide](multiplatform-fpk.md).
 

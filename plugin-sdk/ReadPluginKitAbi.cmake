@@ -1,9 +1,5 @@
 # Read upstream's NUL-terminated ABI stamp from the cross-compiled executable.
-if (ABI_ANDROID)
-    set(abi_pattern "android-[0-9a-f]+-[0-9.]*-(arm64-v8a|x86_64)-(debug|release):libc[+][+]=[0-9]+$")
-else ()
-    set(abi_pattern "(debug|release)-[0-9A-Za-z.+_-]+:msvc=[0-9]+:iterators=[0-9]+:(dynamic|static)-crt(:debug)?$")
-endif ()
+set(abi_pattern "(debug|release)-[0-9A-Za-z.+_-]+:msvc=[0-9]+:iterators=[0-9]+:(dynamic|static)-crt(:debug)?$")
 file(STRINGS "${ABI_BINARY}" strings REGEX "${abi_pattern}")
 set(stamps)
 foreach (entry IN LISTS strings)

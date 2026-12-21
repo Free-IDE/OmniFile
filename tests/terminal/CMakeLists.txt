@@ -1,6 +1,4 @@
-# Real PTY coverage is native Linux only. Android's command-only production
-# branch is compiled by the application/library graph, not simulated here.
-if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     return()
 endif ()
 if (NOT TARGET HuxerUI::testing OR NOT TARGET freeide_builtin_terminal)

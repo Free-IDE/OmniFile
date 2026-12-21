@@ -8,7 +8,7 @@ Build each plugin target with its matching OmniFile SDK, HuxerUI SDK, compiler/r
 
 ```sh
 hpk bundle build/windows/packages/my_plugin/Release \
-  build/android/packages/my_plugin/RelWithDebInfo \
+  build/linux/packages/my_plugin/Release \
   --output my-plugin.hpk
 ```
 
@@ -26,6 +26,6 @@ OmniFile passes native bundles to `InspectPackage`, `InstallPackage` and `Upgrad
 
 ## Capabilities
 
-The dependency now provides worker-hosted extension views. Existing OmniFile desktop editor and status-bar contracts remain explicitly in-process; adopting PluginKit does not automatically make these native interfaces remotely callable. Windows x64 and Android are the production host configurations; Linux hosting remains an opt-in test/development configuration. Recognized bundle targets do not imply additional OmniFile host support.
+The dependency now provides worker-hosted extension views. Existing OmniFile desktop editor and status-bar contracts remain explicitly in-process; adopting PluginKit does not automatically make these native interfaces remotely callable. Official desktop builds enable native plugin hosting on Windows, Linux and macOS. Recognized bundle targets do not imply additional OmniFile host support.
 
 See the pinned upstream README for native bundle limits, `hpk` tool prerequisites and SDK generation details. Old published releases remain immutable and must be used only with their matching historical clients.

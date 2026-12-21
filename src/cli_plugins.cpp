@@ -1,6 +1,6 @@
 #include "cli_plugins.h"
 
-#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || defined(__linux__))
 
 #include <algorithm>
 #include <condition_variable>

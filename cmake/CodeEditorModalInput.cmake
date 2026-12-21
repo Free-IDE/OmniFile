@@ -1,6 +1,4 @@
 # Build the modal-input API from a pinned snapshot, never from a modified checkout.
-# Keep the upstream directory name and HuxerUIProject.cmake so mobile graph names
-# and the ordinary desktop target names stay identical to Lib-CodeEditor.
 find_package(Git REQUIRED)
 set(freeide_editor_patches "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-modal-input.patch"
     "${CMAKE_CURRENT_LIST_DIR}/patches/codeeditor-snapshot.patch"

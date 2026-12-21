@@ -31,7 +31,7 @@ project directory becomes the child working directory. A project without a local
 directory leaves the working directory unspecified. Existing sessions remain
 bound to their original project when the user switches projects.
 
-Android, iOS, and Web show **Application commands**, with registered `pwd`,
+Web builds show **Application commands**, with registered `pwd`,
 `project`, and `echo` commands plus Lib-Terminal's built-in `help` and `clear`.
 This is explicitly labeled as application commands, and the UI states that local
 shells are unsupported. Native terminal errors, including `Unsupported`, are

@@ -3333,7 +3333,7 @@ View CodeDocumentPage(WorkbenchActions actions, Tab tab, bool active) {
   // Several split panes can be visible, but only the selected tab owns typing.
   const bool selected = available && actions.workspace->selected.Get() == tab->id;
   Lifecycle([focus, selected, tab] {
-    if (selected && !IsMobilePlatform() && !tab->IsReadOnly() && !tab->find->open) {
+    if (selected && !tab->IsReadOnly() && !tab->find->open) {
       focus.RequestFocus();
     }
   }, selected);
@@ -4960,9 +4960,7 @@ View WorkbenchBar(WorkbenchActions actions, bool desktop) {
         MenuSection{},
         MenuItem(l10n::load_sample, [actions] { actions.NewDocument(true); }).Enabled(available),
     });
-    if (!IsMobilePlatform()) {
-      entries.insert(entries.begin(), {item(l10n::command_palette_menu, FolioCommand::OpenCommandPalette), MenuSection{}});
-    }
+    entries.insert(entries.begin(), {item(l10n::command_palette_menu, FolioCommand::OpenCommandPalette), MenuSection{}});
 
 #ifdef FREEIDE_HAS_PLUGINKIT
     // Desktop panels and previews already have a tab menu. Explicit menu.file

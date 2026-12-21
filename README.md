@@ -27,7 +27,7 @@ Dedicated PDF, Word, Excel, PowerPoint, image, audio/video, SQLite, log-analysis
 
 ## Platforms
 
-Desktop release configuration covers Windows x86_64, Linux x86_64 and ARM64, and macOS x86_64 and ARM64. See the [download page](https://free-ide.github.io/OmniFile/) and each release for the artifacts and system requirements actually published. Android, iOS and Web have build configuration and remain experimental targets. Configuration alone does not mean a platform is production-ready.
+Desktop release configuration covers Windows x86_64, Linux x86_64 and ARM64, and macOS x86_64 and ARM64. See the [download page](https://free-ide.github.io/OmniFile/) and each release for the artifacts and system requirements actually published. Web builds remain experimental.
 
 ## Download and use
 

@@ -2,7 +2,7 @@
 
 This standalone native plugin contributes **Left counter** and **Right counter** to the OmniFile workbench. Each mount owns an independent counter. Use **Add one** and **Reset** to exercise native HuxerUI controls. The package declares two factories at the same extension point and demonstrates the default glyph on the right panel.
 
-Build the `OmniFile-plugin-sdk` target in the OmniFile app's existing CMake build directory to publish the host headers and C++ ABI stamp. On Android, use the CMake build directory for the matching ABI and configuration. The SDK target also publishes the Android shared runtime needed at link time.
+Build the `OmniFile-plugin-sdk` target in the OmniFile app's existing CMake build directory to publish the host headers and C++ ABI stamp.
 
 ## Windows x64
 
@@ -22,29 +22,6 @@ Create the distribution bundle with the Windows SDK's native tool:
 & "$PWD/build/windows/plugin-sdk/OmniFile/Release/hpk.exe" bundle `
   build/windows-side-panel/packages/freeide-side-panel/Release --output side-panel-windows.hpk
 ```
-
-## Android
-
-Use the host's NDK, Android platform level, ABI, HuxerUI SDK, and CMake configuration. Android plugins require `ANDROID_STL=c++_shared`. This example targets arm64 with API 23 and the host's `RelWithDebInfo` configuration.
-
-```sh
-cmake -S plugins/side_panel -B build/android-side-panel -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=/path/to/ndk/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_shared \
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-  -DHUXERUI_HOME=/path/to/huxerui-sdk \
-  -DFREEIDE_PLUGIN_SDK=/path/to/android-cmake-build/plugin-sdk/OmniFile/RelWithDebInfo
-cmake --build build/android-side-panel --target freeide-side-panel-package
-```
-
-Run the upstream `hpk` tool for your build machine, then copy the bundle to your device:
-
-```sh
-hpk bundle build/android-side-panel/packages/freeide-side-panel/RelWithDebInfo \
-  --output side-panel-android.hpk
-```
-
-On Windows, use the SDK's `hpk.exe`. To target `x86_64`, use that ABI and the corresponding host SDK output.
 
 ## Install and try it
 

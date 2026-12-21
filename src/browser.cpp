@@ -3,9 +3,7 @@
 #include <huxerui/app.h>
 #include <huxerui/window.h>
 
-#if defined(__ANDROID__)
-#include <huxerui/android/platform_registry.h>
-#elif defined(_WIN32)
+#if defined(_WIN32)
 #include <windows.h>
 #include <shellapi.h>
 #elif defined(__EMSCRIPTEN__)
@@ -22,26 +20,7 @@ namespace l10n = app::strings;
 namespace folio {
 namespace {
 
-#if defined(__ANDROID__)
-constexpr char browser_module[] = "folio/Browser";
-
-class BrowserLauncher {
-public:
-  explicit BrowserLauncher(PlatformChannel channel) : channel_(std::move(channel)) {}
-
-  void Open(const Uri& url, const ToastHandle& toast) const {
-    channel_.Invoke<bool>("open", url.ToString(), [toast](PlatformResult<bool> result) {
-      const auto* opened = std::get_if<bool>(&result);
-      if (!opened || !*opened) {
-        toast.Show(l10n::open_link_failed);
-      }
-    });
-  }
-
-private:
-  PlatformChannel channel_;
-};
-#elif defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__)
 EM_JS(int, OpenBrowserTab, (const char* url), {
   const tab = window.open('about:blank', '_blank');
   if (!tab) return 0;
@@ -53,21 +32,6 @@ EM_JS(int, OpenBrowserTab, (const char* url), {
 
 } // namespace
 
-#if defined(__ANDROID__)
-void RegisterBrowser(ApplicationContext& context) {
-  context.RegisterPlatformModule<BrowserLauncher>(browser_module,
-      android::JavaWindowPlatformModuleFactory<BrowserLauncher>{
-          .class_name = "com.xiaoa.freeide.BrowserPlatform",
-          .create = [](PlatformChannel channel) { return BrowserLauncher(std::move(channel)); },
-      });
-}
-
-void InstallBrowser(WindowContext& context) {
-  context.Provide(std::make_shared<BrowserLauncher>(OpenPlatformModule<BrowserLauncher>(browser_module)));
-}
-
-void OpenBrowser(const Uri& url, const ToastHandle& toast) { UseService<BrowserLauncher>()->Open(url, toast); }
-#else
 void RegisterBrowser(ApplicationContext&) {}
 void InstallBrowser(WindowContext&) {}
 
@@ -90,7 +54,6 @@ void OpenBrowser(const Uri& url, const ToastHandle& toast) {
     toast.Show(l10n::open_link_failed);
   }
 }
-#endif
 #endif
 
 } // namespace folio

@@ -204,9 +204,7 @@ void LanguageSelectionFlow(Size viewport, const std::shared_ptr<PlatformResource
     const auto title = ui.Find(UiSelector::Text(label)).One().bounds;
     const auto field = picker.One().bounds;
     const auto search = ui.Find(UiSelector::Key("navigation-search-field")).One().bounds;
-    if (!IsMobilePlatform()) {
-      Check(std::abs(search.height - field.height) < 1.0F, "Desktop dropdown matches the settings search height");
-    }
+    Check(std::abs(search.height - field.height) < 1.0F, "Desktop dropdown matches the settings search height");
     const auto heading = ui.Find(UiSelector::Text(scale)).One().bounds;
     const auto percent = ui.Find(UiSelector::Text("100%")).One().bounds;
     Check(title.x + title.width <= field.x && std::abs(Center(title).y - Center(field).y) < 1.0F &&
@@ -241,7 +239,7 @@ void UiFontScaleFlow(const File& directory, const std::shared_ptr<PlatformResour
   const auto launcher = ui.Find(UiSelector::Text("Open settings"));
   const auto initial_width = launcher.One().bounds.width;
   const auto initial_size = store->Get().editor.text_size;
-  Check(initial_size == (IsMobilePlatform() ? 16 : 14), "The initial code size fits the platform");
+  Check(initial_size == 14, "The initial code size fits the platform");
   launcher.Tap();
   ui.Pump(300ms);
   const auto scale = ui.FindSemantics(UiSemanticSelector::Identifier("ui-font-slider"));
@@ -1095,7 +1093,7 @@ void BottomPanelLayout(const std::shared_ptr<PlatformResources>& resources) {
 }
 
 struct PluginInstallFixture {
-  State<PluginInstallStatus> status{PluginInstallStatus{.filename = "side-panel-android-arm64.hpk",
+  State<PluginInstallStatus> status{PluginInstallStatus{.filename = "side-panel-linux-arm64.hpk",
       .log = {"Installing native bundle"}}};
   bool approved = false;
 };
@@ -1109,8 +1107,8 @@ void PluginInstallLayout(const std::shared_ptr<PlatformResources>& resources) {
       return Column{
           Button("Review test package").OnClick([dialog, fixture] {
             dialog.Show(PluginInstallConfirmation,
-                PluginPackagePreview{"side-panel-android-arm64.hpk", "freeide.example.side-panel", "1.0.0",
-                    "android-arm64-v8a", {"freeide.side-panels", "freeide.side-panels"}},
+                PluginPackagePreview{"side-panel-linux-arm64.hpk", "freeide.example.side-panel", "1.0.0",
+                    "linux-aarch64-gnu", {"freeide.side-panels", "freeide.side-panels"}},
                 std::function<void()>([] {}), std::function<void()>([fixture] { fixture->approved = true; }));
           }),
           PluginInstallCard(fixture->status.Get()),

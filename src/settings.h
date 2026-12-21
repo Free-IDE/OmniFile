@@ -28,7 +28,7 @@ inline constexpr std::array editor_text_sizes{14, 16, 19};
 
 /// Document presentation in logical pixels, shared by all editor tabs.
 struct EditorSettings {
-  int text_size = IsMobilePlatform() ? 16 : 14;
+  int text_size = 14;
   std::string code_font;
   bool use_system_code_font = false;
   std::vector<std::string> syntax_rules;

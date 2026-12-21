@@ -1,4 +1,3 @@
-# HuxerUI::Terminal is resolved once by the application, including mobile graphs.
 add_library(freeide_builtin_terminal STATIC terminal_plugin.cpp)
 huxerui_enable_codegen(freeide_builtin_terminal)
 target_compile_features(freeide_builtin_terminal PUBLIC cxx_std_20)

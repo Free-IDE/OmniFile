@@ -10,6 +10,10 @@ endif ()
 
 project(OmniFile VERSION 0.2.0 LANGUAGES NONE)
 
+if (ANDROID OR IOS OR CMAKE_SYSTEM_NAME MATCHES "^(Android|iOS)$")
+    message(FATAL_ERROR "OmniFile no longer supports Android or iOS builds")
+endif ()
+
 option(FREEIDE_BUILD_TESTS "Build OmniFile C++ tests" OFF)
 # Linux desktop hosting is opt-in until its SDK/ABI is published for plugins.
 set(freeide_desktop_plugins_default OFF)
@@ -39,7 +43,7 @@ if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     endif ()
     if (WIN32)
         list(APPEND APP_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/main.cpp")
-    elseif (APPLE AND NOT IOS)
+    elseif (APPLE)
         list(APPEND APP_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/macos/main.cpp")
     elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND APP_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/linux/main.cpp")
@@ -49,7 +53,6 @@ endif ()
 huxerui_add_app(${PROJECT_NAME}
         SOURCES
             ${APP_SOURCE_FILES}
-        ${HUXERUI_APP_RESOURCE_OUTPUT_ARGUMENTS}
         BUNDLE_NAME
             "${FREEIDE_APP_NAME}"
         BUNDLE_IDENTIFIER
@@ -67,8 +70,6 @@ function(freeide_resolve_editor_source editor name default_path repository commi
     set(${source_option} "" CACHE PATH "Source checkout of ${name}")
     set(${fetch_option} "" CACHE BOOL "Fetch OmniFile's pinned ${name} source")
 
-    # The HuxerUI CLI discovers the mobile library graph in a separate CMake
-    # configure. Environment variables can supply the same choices to both.
     set(source_dir "${${source_option}}")
     if (source_dir STREQUAL "")
         set(source_dir "$ENV{${source_option}}")
@@ -134,7 +135,6 @@ if (HUXERUI_CODEEDITOR_BUILD_LSP)
     target_link_libraries(${PROJECT_NAME} PRIVATE HuxerUI::CodeEditorLSP)
 endif ()
 
-# Resolve the same pinned source during native builds and Android graph discovery.
 # The environment override also reaches the SDK CLI's separate graph configure.
 set(FREEIDE_TERMINAL_SOURCE_DIR "" CACHE PATH "Source checkout of Lib-Terminal")
 set(freeide_terminal_source_dir "${FREEIDE_TERMINAL_SOURCE_DIR}")
@@ -172,34 +172,11 @@ FetchContent_MakeAvailable(freeide_sweetline)
 if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
     set(SWEETLINE_BUILD_STATIC ON)
-    # Xcode consumes the archive directly through dependencies.rsp.
-    if (IOS)
-        set(SWEETLINE_MERGE_STATIC_LIBS ON)
-    endif ()
     set(SWEETLINE_BUILD_SHARED OFF)
     set(SWEETLINE_BUILD_TESTS OFF)
     set(SWEETLINE_BUILD_ANDROID_JNI OFF)
     set(SWEETLINE_BUILD_APPLE_FRAMEWORK OFF)
     set(SWEETLINE_BUILD_WASM_EMBIND OFF)
-    if (IOS AND NOT TARGET SweetLine3p::Oniguruma)
-        # Xcode SDK paths use iPhoneSimulator; upstream tests for lowercase simulator.
-        string(TOLOWER "${CMAKE_OSX_SYSROOT}" folio_ios_sdk)
-        set(freeide_onig_arch "${CMAKE_OSX_ARCHITECTURES}")
-        if (folio_ios_sdk MATCHES "iphonesimulator")
-            set(freeide_onig_arch "simulator-${freeide_onig_arch}")
-        endif ()
-        set(freeide_onig_dir "${freeide_sweetline_SOURCE_DIR}/3dparty/oniguruma")
-        set(freeide_onig_archive "${freeide_onig_dir}/lib/ios/${freeide_onig_arch}/release/libonig.a")
-        if (NOT EXISTS "${freeide_onig_archive}")
-            message(FATAL_ERROR "Missing Oniguruma archive for ${CMAKE_OSX_SYSROOT}: ${freeide_onig_archive}")
-        endif ()
-        add_library(freeide_ios_oniguruma STATIC IMPORTED GLOBAL)
-        set_target_properties(freeide_ios_oniguruma PROPERTIES
-            IMPORTED_LOCATION "${freeide_onig_archive}"
-            INTERFACE_INCLUDE_DIRECTORIES "${freeide_onig_dir}/include"
-            INTERFACE_COMPILE_DEFINITIONS "ONIG_STATIC=ON")
-        add_library(SweetLine3p::Oniguruma ALIAS freeide_ios_oniguruma)
-    endif ()
     add_subdirectory("${freeide_sweetline_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/sweetline" EXCLUDE_FROM_ALL)
 endif ()
 
@@ -235,8 +212,7 @@ endforeach ()
 file(CONFIGURE OUTPUT "${folio_syntax_include}/freeide_syntax_profiles.inc"
         CONTENT "@profile_data@\nconstexpr SyntaxProfile profiles[]{\n@profiles@};\n" @ONLY)
 
-# The Android shell's library graph is configured without the Android toolchain.
-if (WIN32 OR ANDROID OR HUXERUI_LIBRARY_GRAPH_ONLY OR
+if (WIN32 OR
         ((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin") AND FREEIDE_ENABLE_DESKTOP_PLUGINS))
     include(plugin-sdk/PluginKitHost.cmake)
 endif ()
@@ -327,12 +303,6 @@ if(NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     endif ()
     file(CONFIGURE OUTPUT "${folio_syntax_include}/freeide_browser_config.h"
         CONTENT "#cmakedefine FREEIDE_HAS_WEBVIEW 1\n")
-    if (IOS)
-        # HuxerUI's iOS core collects registered HuxerUI libraries. Xcode also
-        # needs the ordinary CMake archives used by those libraries.
-        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/huxerui-ios/${PROJECT_NAME}/dependencies.rsp" CONTENT
-                "\"$<TARGET_FILE:SweetLine::sweetline_static>\"\n-liconv\n")
-    endif ()
 endif()
 
 if (FREEIDE_BUILD_TESTS AND NOT HUXERUI_LIBRARY_GRAPH_ONLY)

@@ -6,7 +6,7 @@
 
 namespace folio {
 
-#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || defined(__linux__))
 inline constexpr std::string_view kPluginList = "plugin list";
 inline constexpr std::string_view kPluginBrowse = "plugin browse";
 inline constexpr std::string_view kPluginInstall = "plugin install <file.hpk> --yes";

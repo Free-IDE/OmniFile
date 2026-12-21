@@ -283,7 +283,7 @@ View ComparisonPane(std::shared_ptr<const Comparison> comparison, std::string la
   const auto fold = folded.Get() ? l10n::diff_expand : l10n::diff_collapse;
   const auto& count = stats.Get();
   auto mode_style = UseEnvironment<SegmentedButtonStyle>();
-  mode_style.minimum_height = IsMobilePlatform() ? 36.0F : 24.0F;
+  mode_style.minimum_height = 24.0F;
   mode_style.minimum_segment_width = 42.0F;
   mode_style.padding = EdgeInsets::Symmetric(8.0F, 2.0F);
   mode_style.corner_radii = CornerRadii{5.0F};
@@ -532,7 +532,7 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
       compare ? tool(app::images::compare, l10n::show_changes, ready.Get(), compare) : View{},
     }.With(CrossAlign(CrossAxisAlignment::Center));
   };
-  // Leave room for the tabs in compact windows and keep touch controls on mobile.
+  // Leave room for the tabs in compact windows.
   const auto viewport = UseViewportClass();
   const bool in_tabs = desktop && source && viewport != ViewportClass::Compact;
   Lifecycle([source, in_tabs, tools] {

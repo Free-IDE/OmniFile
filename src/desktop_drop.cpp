@@ -231,11 +231,11 @@ std::optional<bool> PointerOutsideDesktopWindows(const std::vector<huxerui::Wind
 
 namespace folio {
 
-#if !defined(__linux__) || defined(__ANDROID__)
+#if !defined(__linux__)
 void OnDesktopOpen(std::function<void(std::vector<huxerui::File>)>) {}
 #endif
 
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(__linux__)
 std::optional<bool> PointerOutsideDesktopWindows(const std::vector<huxerui::WindowHandle>& windows);
 #else
 std::function<void()> InstallDesktopDrop(huxerui::WindowHandle, DesktopDropCallbacks) { return {}; }

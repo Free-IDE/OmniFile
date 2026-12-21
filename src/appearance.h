@@ -11,9 +11,6 @@ namespace folio {
 inline constexpr float control_icon_size = 18.0F;
 inline constexpr std::string_view system_theme = "system";
 
-/// Selects touch-first affordances on Android and iOS, independent of window width.
-bool IsMobilePlatform();
-
 /// A named palette shared by the workbench, the document editor, and its settings preview.
 struct ThemePreset {
   std::string id;
@@ -34,7 +31,7 @@ huxerui::ThemeDefinition FolioTheme(const ThemePreset& preset, int ui_font_perce
 inline float UiFontScale(const huxerui::ThemeSpec& theme) { return theme.typography.body_medium / 14.0F; }
 huxerui::Color PendingEditsColor(huxerui::ThemeBrightness brightness);
 huxerui::View PrimaryAction(huxerui::View button, const huxerui::ThemeSpec& theme);
-/// Keeps short dialog actions proportionate while preserving the touch target on mobile.
+/// Keeps short dialog actions proportionate.
 huxerui::Frame DialogActionFrame();
 huxerui::View DialogPanel(huxerui::View content, const huxerui::ThemeSpec& theme, float width);
 

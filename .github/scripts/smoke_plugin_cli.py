@@ -57,10 +57,10 @@ def build_fixtures(directory):
     version = manifest["version"]
 
     # Inspection hashes foreign module bytes without executing them. This declared
-    # Android variant must never be selected or loaded by the Windows host.
+    # Linux variant must never be selected or loaded by the Windows host.
     foreign = directory / "foreign-package"
     shutil.copytree(package, foreign)
-    foreign_manifest = dict(manifest, target="android-arm64-v8a", cpp_abi="foreign-test-abi")
+    foreign_manifest = dict(manifest, target="linux-aarch64-gnu", cpp_abi="foreign-test-abi")
     (foreign / "plugin.json").write_text(json.dumps(foreign_manifest) + "\n", encoding="utf-8")
     (foreign / "plugin.dll").unlink()
     (foreign / "plugin.so").write_bytes(b"\x7fELF\x02\x01\x01\x00foreign fixture; never execute")

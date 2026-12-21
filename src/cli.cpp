@@ -76,7 +76,7 @@ void PrintHelp(std::ostream& out, std::string_view program, CliLocale locale) {
       << "  help, -h, --help\n      " << (zh ? "显示帮助。\n" : "Show help.\n")
       << "  version, -V, --version\n      " << (zh ? "显示版本。\n" : "Show the application version.\n")
       << "  agent\n      " << (zh ? "显示面向 AI Agent 的使用指南。\n" : "Show usage guidance for AI agents.\n");
-#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || defined(__linux__))
   out << "  " << kPluginList << "\n      " << (zh ? "列出已安装的插件。\n" : "List installed plugins.\n")
       << "  " << kPluginBrowse << "\n      " << (zh ? "输出 Free-IDE GitHub 组织的网址。\n" : "Print the Free-IDE GitHub organization URL.\n")
       << "  " << kPluginInstall << "\n      "
@@ -91,7 +91,7 @@ void PrintAgentGuide(std::ostream& out, std::string_view program, CliLocale loca
   out << "# " << kAppName << (zh ? " Agent 指南\n\n" : " Agent Guide\n\n")
       << "- `" << program << " help` " << (zh ? "显示当前构建支持的指令。\n" : "shows commands supported by this build.\n")
       << "- `" << program << " version` " << (zh ? "显示应用版本。\n" : "prints the application version.\n");
-#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || defined(__linux__))
   out << "- `" << program << ' ' << kPluginList << "`\n"
       << "- `" << program << ' ' << kPluginBrowse << "` "
       << (zh ? "输出 Free-IDE GitHub 组织的网址。\n" : "prints the Free-IDE GitHub organization URL.\n")
@@ -245,7 +245,7 @@ std::optional<int> TryHandleCli(int argc, const char* const* argv, std::ostream&
     return 1;
   }
   if (command == "plugin") {
-#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
+#if defined(FREEIDE_HAS_PLUGINKIT) && (defined(_WIN32) || defined(__linux__))
     return HandleCliPlugin(positional, out, err, locale == CliLocale::Zh);
 #else
     err << program << ": " << (locale == CliLocale::Zh ? "当前构建未启用插件管理。\n" : "plugin management is not enabled in this build.\n");

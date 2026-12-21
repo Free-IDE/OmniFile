@@ -262,7 +262,7 @@ View CommandPalette(DialogContext context, CommandPaletteOptions options) {
     }
     return true;
   };
-  const float header_height = IsMobilePlatform() ? 44.0F : 40.0F;
+  const float header_height = 40.0F;
   auto field_style = UseEnvironment<TextFieldStyle>();
   field_style.show_label = false;
   field_style.padding = EdgeInsets::Symmetric(12.0F, 8.0F);

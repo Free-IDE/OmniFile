@@ -1,7 +1,7 @@
 #include "desktop_drop_linux.h"
 #include "desktop_drop.h"
 
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 
 #include <fcntl.h>
 #include <huxerui/app.h>

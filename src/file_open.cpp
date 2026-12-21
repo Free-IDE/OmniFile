@@ -11,7 +11,7 @@
 #include <filesystem>
 #include <huxerui/windows/platform_registry.h>
 #include <ShlObj_core.h>
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif defined(__linux__)
 #include <gio/gio.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -74,7 +74,7 @@ SourceOpenResult FinishOpen(std::string document, const SourceValidation& valida
   return SourceOpenResult::Success(codeeditor::Document(std::move(document)).CreateSnapshot());
 }
 
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 // Map a private backing file. A direct mapping of the user's inode can change under
 // the saved snapshot or raise SIGBUS when another process truncates the source.
 class MappedInput {
@@ -166,7 +166,7 @@ huxerui::Task<SourceOpenResult> ResolveFileOpen(FileSource source) {
   if (HasBinaryExtension(name)) co_return SourceOpenResult::Success(std::nullopt);
 
   const auto local = source.AsFile();
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
   if (local) {
     auto result = co_await RunWorker(ReadLocalSource, source, *local);
     if (result.Succeeded() || result.Error().code != IoErrorCode::Unsupported) co_return result;
@@ -197,7 +197,7 @@ bool OpenWithSystem(const huxerui::WindowHandle& window, const huxerui::File& fi
   const OPENASINFO info{path.c_str(), nullptr, OAIF_EXEC};
   const auto result = SHOpenWithDialog(huxerui::windows::GetPlatformWindow(window), &info);
   return SUCCEEDED(result) || result == HRESULT_FROM_WIN32(ERROR_CANCELLED) || result == E_ABORT;
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif defined(__linux__)
   (void)window;
   return g_app_info_launch_default_for_uri(file.ToUri().ToString().c_str(), nullptr, nullptr);
 #else

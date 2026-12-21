@@ -6,7 +6,7 @@
 #include <vector>
 
 namespace folio {
-// Local UI data stays usable without the desktop plugin SDK (including Android).
+// Local UI data stays usable without the desktop plugin SDK.
 struct StatusBarAction {
   std::string id;
   std::string text;

@@ -7,8 +7,6 @@ FetchContent_Declare(freeide_pluginkit
     GIT_REPOSITORY https://github.com/HuxerUI/Lib-PluginKit.git
     GIT_TAG 973979548154ceeb0459d168f1da944f171eadf5
 )
-# The SDK CLI configures the Android library graph and Gradle configures the NDK
-# build separately. Allow both to use the same offline checkout.
 set(FETCHCONTENT_SOURCE_DIR_FREEIDE_PLUGINKIT "$ENV{FETCHCONTENT_SOURCE_DIR_FREEIDE_PLUGINKIT}"
     CACHE PATH "Local checkout of the pinned Lib-PluginKit revision")
 set(HPK_ARCHIVE_SOURCE_DIR "$ENV{HPK_ARCHIVE_SOURCE_DIR}" CACHE PATH
@@ -16,27 +14,9 @@ set(HPK_ARCHIVE_SOURCE_DIR "$ENV{HPK_ARCHIVE_SOURCE_DIR}" CACHE PATH
 set(HPK_BUILD_GENERATOR OFF CACHE BOOL "Build the PluginKit contract generator" FORCE)
 set(HPK_USE_PREBUILT_HOST_TOOL ON CACHE BOOL "Use PluginKit's native prebuilt hpk")
 FetchContent_MakeAvailable(freeide_pluginkit)
-# Register the Android Java module in HuxerUI's library graph. The Gradle shell
-# includes that module along with the Java halves of the other HuxerUI libraries.
-if (ANDROID OR HUXERUI_LIBRARY_GRAPH_ONLY)
-    huxerui_use_library(OmniFile TARGET HuxerUI::PluginKit)
-endif ()
-if (HUXERUI_LIBRARY_GRAPH_ONLY)
-    return()
-endif ()
-
-if (ANDROID)
-    hpk_use_runtime(OmniFile)
-    # OmniFile publishes only handwritten contracts. Compile upstream's ABI probe
-    # with the NDK and extract its stamp without building or running native hpk.
-    add_executable(hpk-abi-stamp EXCLUDE_FROM_ALL "${freeide_pluginkit_SOURCE_DIR}/src/abi_stamp.cpp")
-    target_link_libraries(hpk-abi-stamp PRIVATE HuxerUI::PluginKit)
-    _hpk_set_abi(hpk-abi-stamp)
-else ()
-    # The desktop project also defines a worker and developer tools.
-    set_property(DIRECTORY "${freeide_pluginkit_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
-    target_link_libraries(OmniFile PRIVATE HuxerUI::PluginKit)
-endif ()
+# The desktop project also defines a worker and developer tools.
+set_property(DIRECTORY "${freeide_pluginkit_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
+target_link_libraries(OmniFile PRIVATE HuxerUI::PluginKit)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND MSVC
         AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19
         AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 20)
@@ -77,7 +57,7 @@ set(sdk_directory "${CMAKE_CURRENT_BINARY_DIR}/plugin-sdk/OmniFile/$<CONFIG>")
 if (CMAKE_CROSSCOMPILING)
     set(stamp_script "${CMAKE_CURRENT_LIST_DIR}/ReadPluginKitAbi.cmake")
     set(stamp_command "${CMAKE_COMMAND}" "-DABI_BINARY=$<TARGET_FILE:hpk-abi-stamp>"
-        "-DABI_OUTPUT=${sdk_directory}/cpp-abi.txt" "-DABI_ANDROID=${ANDROID}" -P "${stamp_script}")
+        "-DABI_OUTPUT=${sdk_directory}/cpp-abi.txt" -P "${stamp_script}")
     set(stamp_inputs "${stamp_script}")
 else ()
     set(stamp_command "$<TARGET_FILE:hpk-abi-stamp>" "${sdk_directory}/cpp-abi.txt")
@@ -87,21 +67,8 @@ add_custom_command(OUTPUT "${sdk_directory}/cpp-abi.txt"
     COMMAND ${stamp_command}
     DEPENDS hpk-abi-stamp ${stamp_inputs}
     VERBATIM)
-if (ANDROID)
-    set(runtime_sdk_commands
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${sdk_directory}/runtime/${ANDROID_ABI}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:hpk_runtime>"
-            "${sdk_directory}/runtime/${ANDROID_ABI}/libhpk_runtime.so"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${freeide_pluginkit_SOURCE_DIR}/cmake/PluginKitAndroid.cmake"
-            "${sdk_directory}/PluginKitAndroid.cmake")
-endif ()
-# Export a tool for the SDK's consumer platform, never the build machine's hpk
-# when cross-compiling (for example Linux -> Windows).
-if (ANDROID)
-    _hpk_host_target(sdk_tool_platform)
-else ()
-    set(sdk_tool_platform "${freeide_plugin_target}")
-endif ()
+# Export the tool for the SDK consumer, including Windows cross-builds.
+set(sdk_tool_platform "${freeide_plugin_target}")
 set(sdk_tool_name hpk)
 if (sdk_tool_platform STREQUAL "windows-x86_64-msvc")
     set(sdk_tool_name hpk.exe)
@@ -122,7 +89,6 @@ else ()
     set(sdk_tool_files "${sdk_tool_directory}/${sdk_tool_name}" "${sdk_tool_directory}/hpk.sources")
 endif ()
 add_custom_target(OmniFile-plugin-sdk
-    ${runtime_sdk_commands}
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         ${sdk_tool_files}
         "${sdk_directory}"

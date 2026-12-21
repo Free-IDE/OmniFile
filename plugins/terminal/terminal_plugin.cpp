@@ -52,7 +52,7 @@ using namespace huxerui::terminal;
 using namespace detail;
 
 constexpr bool DesktopShell() {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && TARGET_OS_OSX)
+#if defined(_WIN32) || defined(__linux__) || (defined(__APPLE__) && TARGET_OS_OSX)
     return true;
 #else
     return false;

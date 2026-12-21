@@ -408,7 +408,7 @@ View OptionRow(const ThemeSpec& theme, const std::array<int, 3>& values, const s
     const bool selected = value == active;
     auto content = Row {
       SettingsLabel(labels[i], theme),
-    }.With(Frame{.min_height = IsMobilePlatform() ? 44.0F : desktop::TabStrip(theme)},
+    }.With(Frame{.min_height = desktop::TabStrip(theme)},
            MainAlign(MainAxisAlignment::Center), CrossAlign(CrossAxisAlignment::Center));
     auto label = std::string(group) + ", " + labels[i];
     options.Add(Choice(std::move(content), theme, std::move(label), id + std::to_string(i),
@@ -442,7 +442,7 @@ View AppearancePage(const ThemeSpec& theme, bool compact, const std::string& act
       SettingsLabel(l10n::follow_system, theme).With(Grow()),
       Text(std::string(system_preset.name), TextRole::Label).With(Foreground(theme.colors.on_surface_variant)),
       ChoiceMark(theme, follows_system),
-    }.With(Frame{.min_height = IsMobilePlatform() ? 44.0F : 34.0F}, Padding(EdgeInsets::Symmetric(11.0F, 5.0F)), Spacing(8.0F),
+    }.With(Frame{.min_height = 34.0F}, Padding(EdgeInsets::Symmetric(11.0F, 5.0F)), Spacing(8.0F),
            CrossAlign(CrossAxisAlignment::Center)),
         theme, l10n::follow_system, "theme-system", follows_system, [select_theme] { select_theme(system_theme); }),
     ThemeGroup(presets, ThemeBrightness::Light, compact, theme, active, select_theme),
@@ -739,7 +739,7 @@ View SettingsTerminal() {
   for (const int count : {0, 1000, 10000, 50000, 100000}) {
     history.Add(Choice(
         Row{SettingsLabel(std::to_string(count), theme)}
-            .With(Frame{.min_height = IsMobilePlatform() ? 44.0F : desktop::TabStrip(theme)},
+            .With(Frame{.min_height = desktop::TabStrip(theme)},
                   Padding(EdgeInsets::Symmetric(12.0F, 4.0F)), CrossAlign(CrossAxisAlignment::Center)),
         theme, std::to_string(count),
         "terminal-history-" + std::to_string(count), settings.scrollback_lines == count, [store, count] {
@@ -859,7 +859,7 @@ View SettingsDialog(DialogContext context, std::vector<NavigationPage> extra_pag
       l10n::syntax_rules_hint, l10n::settings_highlight_keyword, "SweetLine", "highlight"},
       [](DialogContext) { return SettingsSyntax(); }, false, app::images::inline_code},
   };
-  if (!IsMobilePlatform()) pages.push_back({"keyboard-shortcuts", l10n::keyboard, {l10n::settings_shortcuts_keyword, l10n::editor},
+  pages.push_back({"keyboard-shortcuts", l10n::keyboard, {l10n::settings_shortcuts_keyword, l10n::editor},
       [](DialogContext) { return KeyboardSettings(); }, false, app::images::keyboard});
   for (auto& page : extra_pages) pages.push_back(std::move(page));
   // Full-page extensions own their save policy. The shared footer only reports host failures.

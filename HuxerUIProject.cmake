@@ -87,21 +87,13 @@ endif ()
 if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     if (WIN32)
         include("${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/huxerui.cmake" OPTIONAL)
-    elseif (APPLE AND NOT IOS)
+    elseif (APPLE)
         include("${CMAKE_CURRENT_SOURCE_DIR}/platform/macos/huxerui.cmake" OPTIONAL)
     elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         include("${CMAKE_CURRENT_SOURCE_DIR}/platform/linux/huxerui.cmake" OPTIONAL)
     elseif (EMSCRIPTEN)
         include("${CMAKE_CURRENT_SOURCE_DIR}/platform/web/huxerui.cmake" OPTIONAL)
     endif ()
-endif ()
-
-set(HUXERUI_APP_RESOURCE_OUTPUT_ARGUMENTS)
-if (ANDROID AND HUXERUI_ANDROID_RESOURCE_OUTPUT_ROOT)
-    list(APPEND HUXERUI_APP_RESOURCE_OUTPUT_ARGUMENTS
-            RESOURCE_OUTPUT_DIRECTORY
-            "${HUXERUI_ANDROID_RESOURCE_OUTPUT_ROOT}/${ANDROID_ABI}"
-    )
 endif ()
 
 function(huxerui_configure_project_app target_name)
@@ -134,14 +126,14 @@ function(huxerui_configure_project_app target_name)
                 "${HUXERUI_PROJECT_APP_INSTALL_COMPONENT}"
         )
     endif ()
-    if (APPLE AND NOT IOS AND HUXERUI_MACOS_INFO_PLIST)
+    if (APPLE AND HUXERUI_MACOS_INFO_PLIST)
         set_target_properties(${target_name} PROPERTIES
                 MACOSX_BUNDLE_INFO_PLIST "${HUXERUI_MACOS_INFO_PLIST}"
                 MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
                 MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         )
     endif ()
-    if (APPLE AND NOT IOS AND COMMAND huxerui_configure_macos_project_package)
+    if (APPLE AND COMMAND huxerui_configure_macos_project_package)
         huxerui_configure_macos_project_package(
                 ${target_name}
                 "${HUXERUI_PROJECT_APP_INSTALL_COMPONENT}"

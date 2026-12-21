@@ -53,4 +53,4 @@ These items describe product direction. They do not mean work has started or shi
 
 ## Platform status
 
-Desktop CI is configured for Windows x86_64, Linux x86_64/ARM64 and macOS x86_64/ARM64. A build matrix does not certify every operating-system version. Android, iOS and Web have experimental build configurations. Refer to each stable release's artifacts and test reports for supported systems, architectures and dependencies.
+Desktop CI is configured for Windows x86_64, Linux x86_64/ARM64 and macOS x86_64/ARM64. A build matrix does not certify every operating-system version. Web builds remain experimental. Refer to each stable release's artifacts and test reports for supported systems, architectures and dependencies.
