@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "omnifile.leetcode",
+  "version": "@PROJECT_VERSION@",
+  "target": "@package_target@",
+  "execution_modes": ["in_process"],
+  "cpp_abi": "@cpp_abi@",
+  "extensions": [
+    {"point": "freeide.side-panels", "metadata": {
+      "id": "problems", "title": "LeetCode", "side": "left", "icon": "code"
+    }},
+    {"point": "freeide.editor-providers", "metadata": {
+      "id": "practice", "title": "LeetCode Practice", "input": "text",
+      "mode": "read-only", "placements": ["beside"], "suffixes": [".lc.cpp", ".lc.py", ".lc.java"]
+    }},
+    {"point": "freeide.i18n", "metadata": {
+      "locales": {"zh": {"preview.practice": "LeetCode 做题"}}
+    }}
+  ]
+}
