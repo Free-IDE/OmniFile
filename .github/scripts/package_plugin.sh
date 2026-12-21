@@ -2,7 +2,7 @@
 # Build from a fresh runner workspace. Resolve the SDK host relative to this script.
 set -euo pipefail
 scripts=$(cd "$(dirname "$0")" && pwd)
-host=$(cd "$scripts/../.." && pwd)
+host=$(cd "${3:-$scripts/../..}" && pwd)
 plugin=${1:?Pass a plugin target name}
 source_dir=${2:-.}
 sdk="$PWD/host-build/plugin-sdk/OmniFile/Release"
@@ -13,7 +13,7 @@ case "$FREEIDE_TARGET" in
     windows-x86_64)
         sdk=$(cygpath -m "$sdk")
         suffix=.exe
-        if [[ "$plugin" == freeide-html-preview ]]; then
+        if [[ "$plugin" == freeide-html-preview || "$plugin" == omnifile-svg ]]; then
             args+=("-DCMAKE_TOOLCHAIN_FILE=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake"
                    -DVCPKG_TARGET_TRIPLET=x64-windows-static-md)
         fi ;;
@@ -33,14 +33,14 @@ bash "$scripts/build_step.sh" cmake -S "$host" -B host-build "${common[@]}" \
     -DFREEIDE_ENABLE_DESKTOP_PLUGINS=ON -DFREEIDE_ENABLE_WEBVIEW=OFF
 bash "$scripts/build_step.sh" cmake --build host-build --target OmniFile-plugin-sdk --parallel 2
 
-bash "$scripts/build_step.sh" cmake -S "$source_dir" -B plugin-build "${common[@]}" \
+bash "$scripts/build_step.sh" cmake -S "$source_dir" -B "plugin-build-$plugin" "${common[@]}" \
     "-DFREEIDE_PLUGIN_SDK=$sdk" "${args[@]}"
-bash "$scripts/build_step.sh" cmake --build plugin-build --target "$plugin-package" --parallel 2
+bash "$scripts/build_step.sh" cmake --build "plugin-build-$plugin" --target "$plugin-package" --parallel 2
 
 output="$RUNNER_TEMP/freeide-plugins"
 if [[ "$RUNNER_OS" == Windows ]]; then output=$(cygpath -u "$output"); fi
 mkdir -p "$output"
-package="plugin-build/packages/$plugin/Release"
+package="plugin-build-$plugin/packages/$plugin/Release"
 file="$output/$plugin-$FREEIDE_TARGET.hpk"
 "$sdk/hpk$suffix" bundle "$package" --output "$file"
 test -s "$file"
@@ -48,8 +48,8 @@ python "$scripts/verify_native.py" "$FREEIDE_TARGET" "$file"
 cp "$sdk/LICENSE-Lib-PluginKit.txt" "$output/"
 case "$plugin" in
     freeide-git)
-        cp plugin-build/_deps/hui_git-src/LICENSE "$output/LICENSE-Lib-Git.txt"
-        cp plugin-build/_deps/libgit2-src/COPYING "$output/COPYING-libgit2.txt" ;;
+        cp "plugin-build-$plugin"/_deps/hui_git-src/LICENSE "$output/LICENSE-Lib-Git.txt"
+        cp "plugin-build-$plugin"/_deps/libgit2-src/COPYING "$output/COPYING-libgit2.txt" ;;
     freeide-markdown-preview) cp "$package/LICENSE-md4c.md" "$output/" ;;
     freeide-material-icon) cp "$source_dir/resources/raw/LICENSE" "$output/LICENSE-icons.txt" ;;
 esac

@@ -1,0 +1,74 @@
+name: Official desktop plugins
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugins:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: linux-x86_64}
+          - {runner: ubuntu-24.04-arm, target: linux-arm64}
+          - {runner: macos-15, target: macos-arm64}
+          - {runner: macos-15-intel, target: macos-x86_64}
+          - {runner: windows-2022, target: windows-x86_64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the exact OmniFile v0.2.0 SDK sources
+        uses: actions/checkout@v4
+        with:
+          ref: 039851607c2f461755be35163ec466e2bd364158
+          submodules: recursive
+          path: host
+          persist-credentials: false
+
+      - uses: ./host/.github/actions/setup-desktop
+        with:
+          target: ${{ matrix.target }}
+          profile: html
+
+      - name: Install additional native dependencies
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get install -y --no-install-recommends libexpat1-dev nlohmann-json3-dev ;;
+            macOS)
+              brew install nlohmann-json
+              echo "NLOHMANN_JSON_INCLUDE_DIR=$(brew --prefix nlohmann-json)/include" >> "$GITHUB_ENV" ;;
+            Windows) vcpkg install expat:x64-windows-static-md libxml2:x64-windows-static-md ;;
+          esac
+
+      - name: Build and check native bundles against the release SDK
+        env:
+          FREEIDE_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          while read -r repo revision plugin; do
+            # The LeetCode file writer uses POSIX APIs.
+            if [[ "$RUNNER_OS" == Windows && "$plugin" == omnifile-leetcode ]]; then continue; fi
+            git init -q "$repo"
+            git -C "$repo" fetch --no-tags --depth=1 "https://github.com/Free-IDE/$repo.git" "$revision"
+            git -C "$repo" checkout -q --detach "$revision"
+            bash .github/scripts/package_plugin.sh "$plugin" "$repo" host
+          done < .github/official-plugins.lock
+          bash .github/scripts/package_plugin.sh freeide-html-preview host/plugins/html_preview host
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-plugins-${{ matrix.target }}
+          path: ${{ runner.temp }}/freeide-plugins/
+          if-no-files-found: error
+          retention-days: 14
