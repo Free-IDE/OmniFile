@@ -536,6 +536,13 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
           editor_focused = focused;
           if (!focused && mount.Get()) mount.Get()->CancelCompletion();
         })
+        .On<ViewEvents::Hover>([editor, mount](const HoverEvent& event) {
+          if (const auto instance = mount.Get()) {
+            const auto position = event.type == HoverEventType::Leave ? std::nullopt : editor.GetTextPositionAt(event.position);
+            instance->Hover(position ? std::optional<freeide::plugins::EditorPosition>(
+                freeide::plugins::EditorPosition{position->line, position->column}) : std::nullopt);
+          }
+        })
         .On<ViewEvents::KeyIntercept>([=](const KeyEvent& event) {
           if (const auto instance = mount.Get(); instance && options.active && options.available) {
             if (event.type == KeyEventType::Down && (event.modifiers.control || event.modifiers.meta) &&

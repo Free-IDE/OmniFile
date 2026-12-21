@@ -50,6 +50,7 @@ public:
     // Controls native typing/IME only. Plugin/controller commands remain available.
     virtual bool SetTextInputEnabled(bool enabled) = 0;
     virtual bool PublishStatus(StatusItem item) = 0;
+    virtual bool SetStatusTooltip(std::string_view id, std::string tooltip) = 0;
     virtual bool RemoveStatus(std::string_view id) = 0;
     // Sets the caret for this editor only. The host releases the override on
     // detach; if multiple extensions set it, the most recent active override wins.
@@ -110,10 +111,22 @@ struct LanguageServerOptions {
     std::string executable, language, root;
     std::vector<std::string> arguments;
 };
+struct LanguageServerLocation {
+    std::string path;
+    EditorRange range;
+};
 class EditorLanguageServer {
 public:
+    using HoverResult = std::function<void(std::string)>;
+    using LocationsResult = std::function<void(std::vector<LanguageServerLocation>)>;
     virtual ~EditorLanguageServer() = default;
     virtual bool StartLanguageServer(LanguageServerOptions options) = 0;
+    // Requests are cancelled when the document revision or caret changes. Callbacks
+    // are delivered on the UI thread and may be retained only for the duration
+    // of the callback.
+    virtual bool RequestHover(EditorPosition position, HoverResult result) = 0;
+    virtual bool RequestDefinition(EditorPosition position, LocationsResult result) = 0;
+    virtual bool RequestReferences(EditorPosition position, LocationsResult result) = 0;
 };
 
 // One instance per editor mount, not per process. Handles and callbacks stay pinned
@@ -123,6 +136,7 @@ public:
     virtual ~EditorExtension() = default;
     virtual void Attach(std::shared_ptr<EditorSession> session) = 0;
     virtual bool HandleKey(const huxerui::KeyEvent& event) = 0;
+    virtual void HandleHover(std::optional<EditorPosition>) {}
     virtual std::string Status() const = 0;
     virtual void Detach() noexcept = 0;
 };
@@ -132,9 +146,9 @@ inline constexpr huxerui::pluginkit::ExtensionPoint<EditorExtension> EditorExten
 
 namespace huxerui::pluginkit {
 template<> struct Contract<freeide::plugins::EditorExtension> {
-    // v4 adds a caret shape setter to EditorSession. Rebuild earlier binaries.
-    static constexpr ContractInfo Info{"freeide.editor-extension", 4,
-        "614dbd6d9ffe0cd9f60ce2e38114fc17c55f65b067ebe16f48a257d4c592dd5b"};
+    // v5 exposes document-aware language-server requests and hover events.
+    static constexpr ContractInfo Info{"freeide.editor-extension", 5,
+        "acac3d83e40ed0fcd8c1f71f82e541eeed4d36d2336c05eb2a24c0750c13c43e"};
 };
 static_assert(freeide::plugins::detail::ValidContract(freeide::plugins::EditorExtensions.id,
     Contract<freeide::plugins::EditorExtension>::Info));

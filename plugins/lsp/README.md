@@ -5,9 +5,12 @@ This optional desktop plugin selects a trusted language profile for each editabl
 ## Try C or C++
 
 1. Install clangd on PATH. Use an OmniFile desktop host built with PluginKit and the `EditorLanguageServer` SDK interface. Linux and macOS builds need `-DFREEIDE_ENABLE_DESKTOP_PLUGINS=ON`.
+
 2. Install OmniFile-LSP.hpk in Settings → Plugins. Open a saved local C or C++ file.
 3. Type a member access such as `point.` or pause while typing an identifier. Press **Ctrl+Space** for explicit completion and **Tab** to accept a suggestion. CodeEditor handles server trigger characters, edits and completion details. OmniFile also requests completion after 180 ms of idle identifier input.
 4. Click **LSP** in the status bar to see the server and first diagnostic. A Braille spinner indicates startup and stays visible until clangd publishes its first diagnostics, including an empty result for a clean file. The panel shows amber while loading, green when connected and red if stopped or unavailable. Use the panel to stop, start or retry. Closing the tab or disabling the plugin releases the binding and stops its server. Unsaved edits stay in the editor.
+
+The extension owns the editor-facing language-service commands. It requests hover information when the pointer moves over source and exposes the returned text through the LSP status item tooltip. F12 selects an in-file definition. Shift+F12 selects the first in-file reference. The host brokers asynchronous Lib-CodeEditor requests and rejects replies after the document revision or caret has changed. Definition and reference results in other files are currently skipped because the editor session does not yet expose workspace document navigation. A dedicated hover card and a navigable reference-results panel remain to be added.
 
 Each matching editor starts one server. Untitled documents and read-only previews are skipped. OmniFile sets `max_document_bytes` to zero to allow files above the library's default 8 MiB limit. The library reads the initial snapshot on a worker and sends edits in order. Servers that use full synchronization can require considerably more time and memory on large files.
 

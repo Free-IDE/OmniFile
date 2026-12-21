@@ -26,6 +26,7 @@ public:
   ~EditorPluginMount();
   EditorPluginMount(const EditorPluginMount&) = delete;
   bool HandleKey(const huxerui::KeyEvent& event);
+  void Hover(std::optional<freeide::plugins::EditorPosition> position);
   std::string Status() const;
   // Reading during composition subscribes to each session's reactive entries.
   std::vector<EditorStatusItem> StatusItems() const;

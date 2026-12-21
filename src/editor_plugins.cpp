@@ -167,6 +167,14 @@ public:
     RefreshStatuses();
     return true;
   }
+  bool SetStatusTooltip(std::string_view id, std::string tooltip) override {
+    if (!Alive() || tooltip.size() > 512) return false;
+    const auto found = items_.find(id);
+    if (found == items_.end()) return false;
+    found->second.tooltip = std::move(tooltip);
+    RefreshStatuses();
+    return true;
+  }
   bool StartLanguageServer(fp::LanguageServerOptions options) override {
     if (ReadOnly() || path_.empty() || server_ || options.language.empty() ||
         options.executable.empty() || options.executable.size() > 128) return false;
@@ -177,6 +185,56 @@ public:
                         }})) return false;
     server_ = std::move(options);
     StartServer();
+    return true;
+  }
+  bool RequestHover(fp::EditorPosition position, fp::EditorLanguageServer::HoverResult result) override {
+    if (!result || !binding_ || !binding_->IsOpen()) return false;
+    const auto revision = revision_;
+    command_.Cancel();
+    command_ = ui_.Launch([self = shared_from_this(), position, revision, result = std::move(result)]() mutable -> huxerui::Task<void> {
+      try {
+        auto text = co_await self->binding_->HoverAsync({position.line, position.column});
+        if (self->Alive() && self->revision_ == revision) result(std::move(text));
+      } catch (...) {}
+    });
+    return true;
+  }
+  bool RequestDefinition(fp::EditorPosition position, fp::EditorLanguageServer::LocationsResult result) override {
+    if (!result || !binding_ || !binding_->IsOpen()) return false;
+    const auto revision = revision_;
+    command_.Cancel();
+    command_ = ui_.Launch([self = shared_from_this(), position, revision, result = std::move(result)]() mutable -> huxerui::Task<void> {
+      try {
+        const auto locations = co_await self->binding_->DefinitionAsync({position.line, position.column});
+        if (!self->Alive() || self->revision_ != revision || self->Cursor() != position) co_return;
+        std::vector<fp::LanguageServerLocation> converted;
+        for (const auto& location : locations) {
+          converted.push_back({location.uri.ToString(),
+              {{location.range.start.line, location.range.start.column},
+               {location.range.end.line, location.range.end.column}}});
+        }
+        result(std::move(converted));
+      } catch (...) {}
+    });
+    return true;
+  }
+  bool RequestReferences(fp::EditorPosition position, fp::EditorLanguageServer::LocationsResult result) override {
+    if (!result || !binding_ || !binding_->IsOpen()) return false;
+    const auto revision = revision_;
+    command_.Cancel();
+    command_ = ui_.Launch([self = shared_from_this(), position, revision, result = std::move(result)]() mutable -> huxerui::Task<void> {
+      try {
+        const auto locations = co_await self->binding_->ReferencesAsync({position.line, position.column}, false);
+        if (!self->Alive() || self->revision_ != revision || self->Cursor() != position) co_return;
+        std::vector<fp::LanguageServerLocation> converted;
+        for (const auto& location : locations) {
+          converted.push_back({location.uri.ToString(),
+              {{location.range.start.line, location.range.start.column},
+               {location.range.end.line, location.range.end.column}}});
+        }
+        result(std::move(converted));
+      } catch (...) {}
+    });
     return true;
   }
   void CancelCompletion() { completion_.Cancel(); }
@@ -303,6 +361,7 @@ private:
   }
   void StopServer() {
     completion_.Cancel();
+    command_.Cancel();
     service_task_.Cancel();
     binding_.reset();
     if (!client_) return;
@@ -409,7 +468,7 @@ private:
   std::optional<fp::LanguageServerOptions> server_;
   std::shared_ptr<ce::LspClient> client_;
   std::optional<ce::LspEditorBinding> binding_;
-  huxerui::TaskHandle service_task_, completion_;
+  huxerui::TaskHandle service_task_, completion_, command_;
   Report report_;
   Observer observer_;
   std::uint64_t revision_ = 0;
@@ -459,6 +518,12 @@ bool EditorPluginMount::HandleKey(const huxerui::KeyEvent& event) {
     catch (...) { Detach(); return false; }
   }
   return false;
+}
+void EditorPluginMount::Hover(std::optional<fp::EditorPosition> position) {
+  for (const auto& handle : handles_) {
+    try { (*handle)->HandleHover(position); }
+    catch (...) { Detach(); return; }
+  }
 }
 std::string EditorPluginMount::Status() const {
   for (const auto& handle : handles_) {
