@@ -80,6 +80,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REVISION: ${{ needs.bundle.outputs.revision }}
         run: |
-          gh release create plugins-v0.2.0 dist/* --target "$REVISION" --draft --latest=false \
+          set -euo pipefail
+          tag=plugins-v0.2.0
+          # A maintainer owns the tag because the build can predate the workflow.
+          [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)" == "$REVISION" ]]
+          state=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] |
+            select(.tag_name == "plugins-v0.2.0") |
+            if .draft and (.prerelease == false) and (.assets | length == 0)
+            then "empty-draft" else "occupied" end')
+          if [[ "$state" == empty-draft ]]; then
+            gh release upload "$tag" dist/*
+            exit 0
+          elif [[ -n "$state" ]]; then
+            echo "Refusing to change an existing release or a nonempty or ambiguous draft for $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" dist/* --verify-tag --draft --latest=false \
             --title 'Official desktop plugins for OmniFile v0.2.0' \
             --notes '每个 HPK 包含 Linux 和 macOS 的 x86_64、ARM64 版本。除 LeetCode 外，其余六个插件也包含 Windows x86_64 版本。下载后核对 SHA256SUMS，在 OmniFile 的「设置 → 插件 → 安装插件」中选择 HPK 文件。原生插件在应用进程中运行，请先确认来源。'

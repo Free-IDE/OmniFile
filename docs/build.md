@@ -19,6 +19,8 @@ The [desktop setup action](../.github/actions/setup-desktop/action.yml) selects 
 
 The [official plugin workflow](../.github/workflows/official-plugins.yml) builds the six repositories in the [revision list](../.github/official-plugins.lock) and the HTML preview against the release SDK. LeetCode currently builds on Linux and macOS. The other six plugins cover all five desktop targets. On Linux and macOS, run `uname -m` before choosing an archive. Use `arm64` for `aarch64` or `arm64`, and `x86_64` for Intel or AMD x64. Install plugins matching the running app. The Windows SDK in [HuxerUI 0.8.0](https://github.com/HuxerUI/HuxerUI/releases/tag/v0.8.0) ships x64 only. Windows on ARM requires x64 emulation for both the app and its plugins.
 
+To stage plugins for v0.2.0, tag the successful official plugin build commit `plugins-v0.2.0` and push the tag. Run [Prepare official plugin release](../.github/workflows/plugin-release.yml) on `main` with that build's run ID. The workflow checks the tag, combines the packages and uploads them to a new or empty draft. It stops if the release is public or already has assets. Verify `SHA256SUMS` before publishing and leave `v0.2.0` marked as the latest app release.
+
 | Runner | Setup and upstream requirements |
 | --- | --- |
 | [Ubuntu 24.04 x64 and ARM64](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) | [Linux setup](../.github/scripts/setup_linux.sh) selects Clang 19 for both host and plugins. The [GTK backend](https://github.com/HuxerUI/HuxerUI/blob/v0.8.0/docs/guide/platforms.md#linux) needs GTK 4.14+. App and test builds use [WebKitGTK 6.0](https://github.com/HuxerUI/Lib-WebView#linux-backend). Only tests need Xvfb. |
