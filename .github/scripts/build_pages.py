@@ -122,18 +122,21 @@ PLUGIN_LABELS = {
 
 
 def plugin_downloads(repository, app_tag, releases):
-    tag = f"plugins-{app_tag}"
-    release = next((r for r in releases if r["tag_name"] == tag
-                    and not r.get("draft") and not r.get("prerelease")), None)
+    # A plugin-only revision keeps the original packages and checksums available.
+    prefix = f"plugins-{app_tag}"
+    public = {r["tag_name"]: r for r in releases if not r.get("draft") and not r.get("prerelease")}
+    release = public.get(f"{prefix}-r2") or public.get(prefix)
     if not release:
         return ""
+    tag = release["tag_name"]
     names = {a["name"] for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
     if not (set(PLUGIN_LABELS) | {"SHA256SUMS"}) <= names:
         raise ValueError(f"Incomplete plugin release: {tag}")
     root = f"https://github.com/{repository}/releases/download/{tag}"
     cards = []
     for name, title in PLUGIN_LABELS.items():
-        systems = "Linux、macOS" if name == "omnifile-leetcode.hpk" else "Windows、Linux、macOS"
+        legacy = tag == "plugins-v0.2.0" and name == "omnifile-leetcode.hpk"
+        systems = "Linux、macOS" if legacy else "Windows、Linux、macOS"
         cards.append(f'<li><a href="{root}/{name}">{title}<span>{systems}</span></a></li>')
     return (f'<p>适用于 OmniFile {app_tag}。每个 HPK 包含所列系统的多个架构。'
             'Linux 和 macOS 支持 x86_64 与 ARM64，Windows 支持 x86_64。</p>'

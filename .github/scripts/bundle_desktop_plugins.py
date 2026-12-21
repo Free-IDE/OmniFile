@@ -48,8 +48,6 @@ def bundle(tool, inputs, output):
         parts = []
         digests = {}
         for platform, target in TARGETS.items():
-            if name == 'omnifile-leetcode' and platform == 'windows-x86_64':
-                continue
             part = inputs / f'official-plugins-{platform}' / f'{name}-{platform}.hpk'
             verify_plugin(platform, part)
             digests.update(inspect(part, plugin_id, [target])['targets'])

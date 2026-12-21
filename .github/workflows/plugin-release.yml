@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - name: Install Linux runtime libraries for the native hpk tool
         run: bash .github/scripts/setup_linux.sh plugin
-      - name: Verify all 34 payloads and bundle by plugin
+      - name: Verify all 35 payloads and bundle by plugin
         run: |
           python3 .github/scripts/bundle_desktop_plugins.py kit/prebuilt/hpk/linux-x86_64-gnu/hpk packages dist
           (cd dist && sha256sum --check SHA256SUMS)
@@ -81,11 +81,11 @@ jobs:
           REVISION: ${{ needs.bundle.outputs.revision }}
         run: |
           set -euo pipefail
-          tag=plugins-v0.2.0
+          tag=plugins-v0.2.0-r2
           # A maintainer owns the tag because the build can predate the workflow.
           [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)" == "$REVISION" ]]
-          state=$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] |
-            select(.tag_name == "plugins-v0.2.0") |
+          state=$(gh api "repos/$GH_REPO/releases" --paginate | jq -r --arg tag "$tag" '.[] |
+            select(.tag_name == $tag) |
             if .draft and (.prerelease == false) and (.assets | length == 0)
             then "empty-draft" else "occupied" end')
           if [[ "$state" == empty-draft ]]; then
@@ -96,5 +96,5 @@ jobs:
             exit 1
           fi
           gh release create "$tag" dist/* --verify-tag --draft --latest=false \
-            --title 'Official desktop plugins for OmniFile v0.2.0' \
-            --notes '每个 HPK 包含 Linux 和 macOS 的 x86_64、ARM64 版本。除 LeetCode 外，其余六个插件也包含 Windows x86_64 版本。下载后核对 SHA256SUMS，在 OmniFile 的「设置 → 插件 → 安装插件」中选择 HPK 文件。原生插件在应用进程中运行，请先确认来源。'
+            --title 'Official desktop plugins for OmniFile v0.2.0 (revision 2)' \
+            --notes 'LeetCode 0.3.1 新增 Windows x64 支持。全部七个插件均支持 Windows x64、Linux 和 macOS 的 x86_64 与 ARM64。下载后核对 SHA256SUMS，在 OmniFile 的「设置 → 插件 → 安装插件」中选择 HPK 文件。原生插件在应用进程中运行，请先确认来源。'

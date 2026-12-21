@@ -1,6 +1,6 @@
 # OmniFile 0.2.0
 
-[Download OmniFile 0.2.0](https://free-ide.github.io/OmniFile/#downloads) for Windows x86_64, Linux x86_64 and ARM64, or macOS Intel and Apple silicon. The [official desktop plugins](https://free-ide.github.io/OmniFile/#plugins) cover these targets, except LeetCode, which supports Linux and macOS only.
+[Download OmniFile 0.2.0](https://free-ide.github.io/OmniFile/#downloads) for Windows x86_64, Linux x86_64 and ARM64, or macOS Intel and Apple silicon. The [official desktop plugins](https://free-ide.github.io/OmniFile/#plugins) cover these targets starting with the second plugin release, which adds LeetCode 0.3.1 for Windows x64.
 
 This release adopts native Lib-PluginKit bundles and asynchronous package operations. It breaks compatibility with earlier FreeIDE plugin archives.
 

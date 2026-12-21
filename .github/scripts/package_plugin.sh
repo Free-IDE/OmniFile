@@ -7,13 +7,14 @@ plugin=${1:?Pass a plugin target name}
 source_dir=${2:-.}
 sdk="$PWD/host-build/plugin-sdk/OmniFile/Release"
 args=(-DBUILD_TESTING=OFF)
+if [[ "$plugin" == omnifile-leetcode ]]; then args=(-DBUILD_TESTING=ON); fi
 suffix=
 
 case "$FREEIDE_TARGET" in
     windows-x86_64)
         sdk=$(cygpath -m "$sdk")
         suffix=.exe
-        if [[ "$plugin" == freeide-html-preview || "$plugin" == omnifile-svg ]]; then
+        if [[ "$plugin" == freeide-html-preview || "$plugin" == omnifile-svg || "$plugin" == omnifile-leetcode ]]; then
             args+=("-DCMAKE_TOOLCHAIN_FILE=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake"
                    -DVCPKG_TARGET_TRIPLET=x64-windows-static-md)
         fi ;;
@@ -36,6 +37,11 @@ bash "$scripts/build_step.sh" cmake --build host-build --target OmniFile-plugin-
 bash "$scripts/build_step.sh" cmake -S "$source_dir" -B "plugin-build-$plugin" "${common[@]}" \
     "-DFREEIDE_PLUGIN_SDK=$sdk" "${args[@]}"
 bash "$scripts/build_step.sh" cmake --build "plugin-build-$plugin" --target "$plugin-package" --parallel 2
+
+if [[ "$plugin" == omnifile-leetcode ]]; then
+    bash "$scripts/build_step.sh" cmake --build "plugin-build-$plugin" --target leetcode_tests --parallel 2
+    ctest --test-dir "plugin-build-$plugin" --output-on-failure --no-tests=error
+fi
 
 output="$RUNNER_TEMP/freeide-plugins"
 if [[ "$RUNNER_OS" == Windows ]]; then output=$(cygpath -u "$output"); fi

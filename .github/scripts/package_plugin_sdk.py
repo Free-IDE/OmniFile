@@ -18,6 +18,7 @@ SDK_FILES = (
     "freeide_contract_identity.h",
     "freeide_editor.h",
     "freeide_editor_provider.h",
+    "freeide_preview_actions.h",
     "freeide_command.h",
     "freeide_top_bar.h",
     "freeide_settings_ui.h",

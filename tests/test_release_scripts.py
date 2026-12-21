@@ -258,6 +258,15 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.assertIn('omnifile-leetcode.hpk">LeetCode · 刷题、运行与提交<span>Linux、macOS</span>', links)
         for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "plugins-v0.1.0"}):
             self.assertEqual(build_pages.plugin_downloads(repo, tag, [release | change]), "")
+        revision = release | {"tag_name": "plugins-v0.2.0-r2"}
+        for candidates in ([release, revision], [revision, release]):
+            updated = build_pages.plugin_downloads(repo, tag, candidates)
+            self.assertEqual(updated.count("<span>Windows、Linux、macOS</span>"), 7)
+            self.assertEqual(updated.count("/download/plugins-v0.2.0-r2/"), 8)
+        for flag in ("draft", "prerelease"):
+            self.assertEqual(build_pages.plugin_downloads(repo, tag, [revision | {flag: True}, release]), links)
+        with self.assertRaisesRegex(ValueError, "Incomplete plugin release"):
+            build_pages.plugin_downloads(repo, tag, [release, revision | {"assets": assets[1:]}])
         assets[-1]["size"] = 0
         with self.assertRaisesRegex(ValueError, "Incomplete plugin release"):
             build_pages.plugin_downloads(repo, tag, [release])

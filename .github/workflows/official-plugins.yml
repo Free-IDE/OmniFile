@@ -57,7 +57,7 @@ jobs:
             Windows)
               mkdir -p "$(cygpath -u "$RUNNER_TEMP")/vcpkg-cache"
               export VCPKG_BINARY_SOURCES="clear;files,$RUNNER_TEMP\vcpkg-cache,readwrite"
-              vcpkg install expat:x64-windows-static-md libxml2:x64-windows-static-md ;;
+              vcpkg install expat:x64-windows-static-md libxml2:x64-windows-static-md nlohmann-json:x64-windows-static-md ;;
           esac
 
       - name: Build and check native bundles against the release SDK
@@ -67,8 +67,6 @@ jobs:
           set -euo pipefail
           while read -r repo revision plugin <&3; do
             [[ "$plugin" =~ ^[a-z0-9-]+$ ]] || exit 1
-            # The LeetCode file writer uses POSIX APIs.
-            if [[ "$RUNNER_OS" == Windows && "$plugin" == omnifile-leetcode ]]; then continue; fi
             git init -q "$repo"
             git -C "$repo" fetch --no-tags --depth=1 "https://github.com/Free-IDE/$repo.git" "$revision"
             git -C "$repo" checkout -q --detach "$revision"
