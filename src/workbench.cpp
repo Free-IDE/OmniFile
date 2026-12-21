@@ -685,6 +685,16 @@ public:
   std::shared_ptr<TerminalWindowService> terminal;
 #endif
 
+  Locale LocaleForSettings() const {
+    return Locale::FromLanguageTag(folio->settings->Get().locale);
+  }
+
+  std::string GetString(const StringVariant& key) const {
+    auto configuration = resources->Configuration();
+    configuration.locale = LocaleForSettings();
+    return resources->GetString(key, configuration);
+  }
+
   bool Available() const {
     return !workspace->picking.Get() && !workspace->closing.Get() &&
         !workspace->showing_open_issues.Get();
@@ -915,7 +925,7 @@ void AppendPluginCommands(std::vector<PaletteAction>& commands, const WorkbenchA
   const auto plugins = actions.folio->file_plugins;
   if (!plugins) return;
   const auto revision = plugins->revision.Get();
-  const auto locale = actions.resources->Configuration().locale;
+  const auto locale = actions.LocaleForSettings();
   const bool chinese = locale.LanguageTag().starts_with("zh");
   for (const auto& info : plugins->CommandsFor(origin, !path.empty())) {
     freeide::plugins::CommandRequest request{info.id, actions.workspace->id, origin, project, path};
@@ -950,7 +960,7 @@ std::vector<PaletteAction> FileActions(const WorkbenchActions& actions, const Fo
   const auto project = ProjectForRoot(*actions.workspace, root);
   const auto path = PanelPath(location.path);
   if (project.id.empty() || path.empty()) return {};
-  const auto locale = actions.resources->Configuration().locale;
+  const auto locale = actions.LocaleForSettings();
   const bool chinese = locale.LanguageTag().starts_with("zh");
   const auto revision = plugins->revision.Get();
   const auto available = [actions, plugins, revision, source_valid = std::move(source_valid),
@@ -1015,7 +1025,7 @@ std::vector<PaletteAction> PreviewActions(const WorkbenchActions& actions, const
           (work == FilePlugins::PackageWork::Idle || work == FilePlugins::PackageWork::Inspecting);
     };
     commands.push_back({provider.id + ":preview",
-        plugins->Label(provider.id, "preview", actions.resources->Configuration().locale, provider.title), provider.id, enabled,
+        plugins->Label(provider.id, "preview", actions.LocaleForSettings(), provider.title), provider.id, enabled,
         [actions, enabled, id = tab->id, provider_id = provider.id] {
           if (!enabled()) return;
           const auto current = actions.workspace->Panel(PanelId(id));
@@ -1106,9 +1116,9 @@ void WorkbenchActions::ShowCommandPalette(bool keyboard) const {
 
 void WorkbenchActions::Status(const Tab& tab, StringVariant message) const {
   if (tab) {
-    tab->status = resources->GetString(message);
+    tab->status = GetString(message);
   } else {
-    workspace->status = resources->GetString(message);
+    workspace->status = GetString(message);
   }
 }
 
@@ -1181,7 +1191,7 @@ int main() {
     return;
   }
   const auto number = ++folio->next_draft;
-  auto name = resources->GetString(l10n::untitled);
+  auto name = GetString(l10n::untitled);
   if (number != 1) {
     name += " " + std::to_string(number);
   }
@@ -1330,7 +1340,7 @@ void WorkbenchActions::SplitEditor(DockPlacement placement) const {
   if (!Available()) return;
   const auto anchor = workspace->selected.Get();
   if (!anchor) return;
-  const auto tab = AddTab(resources->GetString(l10n::untitled), {});
+  const auto tab = AddTab(GetString(l10n::untitled), {});
   workspace->DockTab(tab, anchor, placement);
   Select(tab);
 }
@@ -1535,7 +1545,7 @@ Task<void> WorkbenchActions::OpenTargets(std::vector<Target> targets, Entry sour
         if (failure.system_open) {
           const auto local = target->reference.AsFile();
           if (allow_system && local && OpenWithSystem(window, *local)) continue;
-          failure.message = resources->GetString(allow_system && local
+          failure.message = GetString(allow_system && local
               ? l10n::open_system_failed : l10n::open_unsupported_type);
         }
         failures.push_back(std::move(failure));
@@ -2033,7 +2043,7 @@ Task<Entry> WorkbenchActions::AddFolder(FileSource directory, std::string recent
   }
   auto name = directory.Name();
   if (name.empty()) {
-    name = identity ? identity->Path() : resources->GetString(l10n::folder);
+    name = identity ? identity->Path() : GetString(l10n::folder);
   }
   auto folder = std::make_shared<FolderEntry>(FolderEntry{
       ++workspace->next_entry, std::move(name), std::move(directory), {}, identity,
@@ -2440,8 +2450,11 @@ Task<void> InstallPluginSource(std::shared_ptr<FilePlugins> plugins,
                                huxerui::pluginkit::PackageApproval approval,
                                std::optional<std::string> installed_digest,
                                State<PluginInstallStatus> status, std::shared_ptr<Resources> resources,
-                               std::shared_ptr<NotificationCenter> notifications, DialogHandle dialog) {
-  const auto text = [&](StringVariant label) { return resources->GetString(label); };
+                               std::shared_ptr<NotificationCenter> notifications, DialogHandle dialog,
+                               Locale locale) {
+  auto configuration = resources->Configuration();
+  configuration.locale = std::move(locale);
+  const auto text = [&](StringVariant label) { return resources->GetString(label, configuration); };
   using Phase = PluginInstallPhase;
   plugins->startup_error.clear();
   auto title = l10n::plugins_installed;
@@ -2478,7 +2491,7 @@ Task<void> InstallPluginSource(std::shared_ptr<FilePlugins> plugins,
 void WorkbenchActions::InstallDroppedPlugin(File file) const {
   const auto plugins = folio->file_plugins;
   if (!Available() || !plugins || !plugins->ready.Get() || plugins->package_work.Get() != FilePlugins::PackageWork::Idle) {
-    ShowChoices(l10n::plugins_title, resources->GetString(l10n::plugins_unavailable), {{l10n::close, [] {}}});
+    ShowChoices(l10n::plugins_title, GetString(l10n::plugins_unavailable), {{l10n::close, [] {}}});
     return;
   }
   Launch(true, [self = *this, plugins, file = std::move(file)]() mutable -> Task<void> {
@@ -2492,7 +2505,7 @@ void WorkbenchActions::InstallDroppedPlugin(File file) const {
     } reset{plugins};
     const auto filename = file.Name();
     auto source = co_await SnapshotPluginSource(std::move(file), *self.folio->temporary_directory,
-        self.resources->GetString(l10n::plugins_choose_archive));
+        self.GetString(l10n::plugins_choose_archive));
     co_await self.ConfirmPluginSource(std::move(source), filename);
   }, [self = *this](std::string error) {
     self.ShowChoices(l10n::plugins_title, std::move(error), {{l10n::close, [] {}}});
@@ -2504,7 +2517,7 @@ void WorkbenchActions::PickPlugin() const {
   using Work = FilePlugins::PackageWork;
   if (!Available() || !plugins || !plugins->ready.Get() || plugins->package_work.Get() != Work::Idle) return;
   Launch(true, [self = *this, plugins]() -> Task<void> {
-    FilePickerFilter filter{.name = self.resources->GetString(l10n::plugins_archive_type), .extensions = {"hpk", "zip"}};
+    FilePickerFilter filter{.name = self.GetString(l10n::plugins_archive_type), .extensions = {"hpk", "zip"}};
     auto file = co_await self.picker->OpenFileAsync(std::move(filter));
     if (!file) {
       self.tasks.Post([self] { self.ShowPlugins(); });
@@ -2519,7 +2532,7 @@ void WorkbenchActions::PickPlugin() const {
     } reset{plugins};
     auto filename = file->Name();
     auto source = co_await SnapshotPluginSource(std::move(*file), *self.folio->temporary_directory,
-        self.resources->GetString(l10n::plugins_choose_archive));
+        self.GetString(l10n::plugins_choose_archive));
     co_await self.ConfirmPluginSource(std::move(source), std::move(filename));
   }, [self = *this](std::string error) {
     self.ShowChoices(l10n::plugins_title, std::move(error), {{l10n::close, [self] { self.ShowPlugins(); }}});
@@ -2543,9 +2556,9 @@ Task<void> WorkbenchActions::ConfirmPluginSource(std::shared_ptr<const PluginSou
   const auto& catalog = plugins->Catalog();
   const auto installed = std::ranges::find_if(catalog, [&](const auto& entry) { return entry.package.id == preview.id; });
   if (installed != catalog.end()) {
-    if (installed->pending_upgrade) throw std::runtime_error(resources->GetString(l10n::plugins_restart_required));
+    if (installed->pending_upgrade) throw std::runtime_error(GetString(l10n::plugins_restart_required));
     if (installed->package.version == preview.version) {
-      throw std::runtime_error(resources->GetString(l10n::plugins_same_version));
+      throw std::runtime_error(GetString(l10n::plugins_same_version));
     }
     preview.installed_version = installed->package.version;
     installed_digest = installed->package.digest;
@@ -2556,7 +2569,7 @@ Task<void> WorkbenchActions::ConfirmPluginSource(std::shared_ptr<const PluginSou
     plugins->package_work = Work::Installing;
     self.folio->plugin_install_status = PluginInstallStatus{.filename = filename, .phase = PluginInstallPhase::Installing};
     self.application_tasks.Launch(InstallPluginSource(plugins, source, approval, installed_digest,
-        self.folio->plugin_install_status, self.resources, notifications, self.dialog));
+        self.folio->plugin_install_status, self.resources, notifications, self.dialog, self.LocaleForSettings()));
   };
   // Each callback retains the snapshot until the confirmation's UI callbacks are released.
   self.dialog.Show(PluginInstallConfirmation, std::move(preview),
@@ -2629,7 +2642,7 @@ void WorkbenchActions::ShowSettings(std::string page) const {
       std::vector<StringVariant> keywords;
       keywords.reserve(metadata.keywords.size());
       for (const auto& keyword : metadata.keywords) keywords.emplace_back(keyword);
-      extra.push_back({metadata.id, plugins->Label(metadata.id, "settings", resources->Configuration().locale, metadata.title),
+      extra.push_back({metadata.id, plugins->Label(metadata.id, "settings", LocaleForSettings(), metadata.title),
           std::move(keywords),
           [plugins, id = metadata.id](DialogContext) { return PluginSettingsContent(plugins, id); }});
     }
@@ -2806,7 +2819,7 @@ void WorkbenchActions::CreateChild(Entry folder, ChildKind kind, std::string nam
         : co_await CreateNamedFolder(directory, name);
     if (!created.Succeeded()) {
       if (created.Error().code == IoErrorCode::AlreadyExists) {
-        self.PromptNewChild(folder, kind, name, self.resources->GetString(l10n::name_already_used));
+        self.PromptNewChild(folder, kind, name, self.GetString(l10n::name_already_used));
       } else {
         self.Status({}, created.Error().message);
       }
@@ -2888,7 +2901,7 @@ void WorkbenchActions::ChooseOutput(Save request, std::string message) const {
   if (!request->tab->saved.Get() && name.find('.') == name.npos) name += ".txt";
   if (!directory) {
     if (!message.empty()) message += "\n\n";
-    message += resources->GetString(l10n::save_folder_required);
+    message += GetString(l10n::save_folder_required);
   }
   const auto action = directory ? l10n::choose_folder_and_save : l10n::save;
   dialog.Show(DialogFactory{[self = *this, request, message = std::move(message), action,
@@ -2921,7 +2934,7 @@ void WorkbenchActions::WriteNew(Save request, std::string name) const {
   if (!picker->CanOpenDirectories(true)) {
     // Invoke the save picker during the original user gesture on the Web.
     if (!temporary.CreateDirectories() || !staged.WriteString(request->snapshot->document.GetText())) {
-      failed(resources->GetString(l10n::prepare_document_failed));
+      failed(GetString(l10n::prepare_document_failed));
       return;
     }
     const SaveFileOptions options{
@@ -2979,7 +2992,7 @@ void WorkbenchActions::SaveOriginal(Save request) const {
   }
   const auto& target = original->target;
   if (!target->reference.AsFile()) {
-    OfferSaveAs(request, resources->GetString(l10n::provider_cannot_replace));
+    OfferSaveAs(request, GetString(l10n::provider_cannot_replace));
     return;
   }
   if (!target->reference.CanWrite()) {
@@ -2993,7 +3006,7 @@ void WorkbenchActions::SaveOriginal(Save request) const {
 
 void WorkbenchActions::ChooseOriginalFolder(Save request, std::shared_ptr<const SavedDocument> original) const {
   if (!picker->CanOpenDirectories(true)) {
-    OfferSaveAs(request, resources->GetString(l10n::original_needs_folder));
+    OfferSaveAs(request, GetString(l10n::original_needs_folder));
     return;
   }
   ShowChoices(l10n::authorize_original_folder,
@@ -3009,7 +3022,7 @@ void WorkbenchActions::ChooseOriginalFolder(Save request, std::shared_ptr<const 
           }
           const auto identity = co_await LocalIdentity(*folder);
           if (!identity || !original->target->identity || original->target->identity->Parent() != identity) {
-            self.OfferSaveAs(request, self.resources->GetString(l10n::original_not_in_folder));
+            self.OfferSaveAs(request, self.GetString(l10n::original_not_in_folder));
             co_return;
           }
           auto file = co_await FindChild(*folder, original->target->reference.Name(), FileType::File);
@@ -3029,7 +3042,7 @@ void WorkbenchActions::ChooseOriginalFolder(Save request, std::shared_ptr<const 
 Task<void> WorkbenchActions::WriteOriginalFile(Save request, std::shared_ptr<const SavedDocument> original, Target target) const {
   const auto local = target->reference.AsFile();
   if (!local || !target->reference.CanWrite()) {
-    OfferSaveAs(request, resources->GetString(l10n::provider_cannot_replace));
+    OfferSaveAs(request, GetString(l10n::provider_cannot_replace));
     co_return;
   }
   const auto written = co_await RunWorker(CommitSourceFile, target->identity.value_or(*local),
@@ -3335,7 +3348,7 @@ View CodeDocumentPage(WorkbenchActions actions, Tab tab, bool active) {
       .compare_saved = tab->saved.Get() && !tab->IsReadOnly() ? std::function<void()>([actions, tab] {
         const auto& saved = tab->saved.Get();
         if (!saved) return;
-        actions.ShowComparison(tab->Name(), tab->Name() + "    " + actions.resources->GetString(l10n::show_changes),
+        actions.ShowComparison(tab->Name(), tab->Name() + "    " + actions.GetString(l10n::show_changes),
             ce::Document::FromSnapshot(saved->content->document),
             ce::Document::FromSnapshot(tab->content.Snapshot()->document));
       }) : std::function<void()>{},
@@ -3442,7 +3455,7 @@ View EmptyWorkspace(const WorkbenchActions& actions, const ThemeSpec& theme) {
     Spacer().With(Grow()),
     Column {
       Text(FREEIDE_APP_NAME, TextRole::Title).LineLimit(1),
-      Text("One App. Every File.", TextRole::Label).With(Padding(EdgeInsets::Symmetric(0.0F, 5.0F))),
+      Text(l10n::welcome_tagline, TextRole::Label).With(Padding(EdgeInsets::Symmetric(0.0F, 5.0F))),
       action(Glyph(app::images::file_text, icon), l10n::open_file_menu, actions.CanExecute(FolioCommand::OpenFile),
              [actions] { actions.Execute(FolioCommand::OpenFile); }, l10n::open_file_description),
       action(Glyph(app::images::folder_open, icon), l10n::open_folder_menu,
@@ -4213,13 +4226,15 @@ View FilesSidebar(WorkbenchActions actions, bool desktop, float row_height) {
   const TextLayoutOptions text_options{
       .shaping = {.locale = std::string(UseEnvironment<Locale>().LanguageTag())}, .wrap = TextWrap::NoWrap};
   const auto resources = UseService<Resources>();
+  auto resource_configuration = resources->Configuration();
+  resource_configuration.locale = UseEnvironment<Locale>();
   const float tree_gutter = 2.0F * tree_style.item_padding + std::max(24.0F, tree_style.indicator_size + 8.0F);
   const float row_controls = (desktop ? desktop::file_icon + desktop::gap : control_icon_size + 7.0F) + 8.0F;
   float content_width = 0.0F;
   const auto measure_rows = [&](auto&& self, const std::vector<SidebarItem>& items, std::size_t depth) -> void {
     for (const auto& item : items) {
       const auto info = item_info(item);
-      const auto name = resources->GetString(info.label);
+      const auto name = resources->GetString(info.label, resource_configuration);
       const float label_width = measurer.MeasureText(name, label_style,
           std::numeric_limits<float>::infinity(), text_options).size.width;
       const bool has_action = !desktop && !std::holds_alternative<SidebarSection>(item);
@@ -4943,7 +4958,7 @@ View WorkbenchBar(WorkbenchActions actions, bool desktop) {
         item(l10n::save, FolioCommand::Save),
         item(l10n::save_as_menu, FolioCommand::SaveAs),
         MenuSection{},
-        MenuItem("Load code sample", [actions] { actions.NewDocument(true); }).Enabled(available),
+        MenuItem(l10n::load_sample, [actions] { actions.NewDocument(true); }).Enabled(available),
     });
     if (!IsMobilePlatform()) {
       entries.insert(entries.begin(), {item(l10n::command_palette_menu, FolioCommand::OpenCommandPalette), MenuSection{}});

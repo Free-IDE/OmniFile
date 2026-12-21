@@ -53,6 +53,7 @@ using TerminalPreferences = freeide::plugins::TerminalPreferences;
 /// Application preferences shared across windows, independent of documents and editor history.
 struct FolioSettings {
   std::string theme{"parchment"};
+  std::string locale{"zh"};
   int ui_font_percent = 100;
   EditorSettings editor;
   ShortcutOverrides shortcuts;

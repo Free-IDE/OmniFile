@@ -339,7 +339,8 @@ View NativeFixture() {
           EditorPane(state, false).With(Grow()).Key("first-pane"),
           EditorPane(state, true).With(Grow()).Key("second-pane"),
       }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch))) : View{},
-      state->settings.Get() ? folio::PluginSettingsContent(state->plugins, settings_id) : View{},
+      state->settings.Get() ? ProvideEnvironment(Locale::FromLanguageTag(state->preferences->Get().locale),
+          folio::PluginSettingsContent(state->plugins, settings_id)) : View{},
       state->bottom.Get() && state->plugins->package_work.Get() == folio::FilePlugins::PackageWork::Idle
           ? NativeBottom(state).With(Frame{.height = 96.0F}) : View{},
       folio::WindowStatusBar(state->right_active.Get() ? state->right : state->left),
@@ -657,7 +658,7 @@ void NativeHost(const File& profile, const File& package, const File& tool, cons
 
   state.settings = true;
   Wait(ui, [&] { return ui.Find(UiSelector::Key("fixture-settings-field")).Exists(); }, "Lazily mount native settings view");
-  Check(ui.Find(UiSelector::Text("Native fixture settings")).Exists() &&
+  Check(ui.Find(UiSelector::Text("插件资源设置")).Exists() &&
         Count(Events(profile), "settings-create\n") == 1, "Settings Content comes from a real native SettingsPage");
   const auto field = ui.Find(UiSelector::Key("fixture-settings-field"));
   const auto apply = ui.Find(UiSelector::Key("fixture-apply"));
@@ -671,6 +672,12 @@ void NativeHost(const File& profile, const File& package, const File& tool, cons
   Check(SendText(ui, TextInputCommandKind::CommitText, "i preference") == TextInputResultCode::Ok &&
         field.One().value == "i preference" && apply.One().enabled,
         "A focused settings text field types normally while both source editors are Normal");
+  auto english = state.preferences->Get();
+  english.locale = "en";
+  state.preferences->Set(std::move(english));
+  ui.Pump();
+  Check(ui.Find(UiSelector::Text("Native fixture settings")).Exists() && field.One().value == "i preference" &&
+        Count(Events(profile), "settings-create\n") == 1, "Plugin resources follow the locale without losing the draft");
   Check(ui.Find(UiSelector::Text("No applied preference")).Exists(), "Editing does not implicitly commit");
   apply.Tap();
   ui.Pump();
@@ -748,6 +755,8 @@ void NativeHost(const File& profile, const File& package, const File& tool, cons
 void FileCommandFlow(const File& package, const File& tool, const char* resources) {
   TemporaryProfile storage;
   const File data(storage.path.string());
+  Check(data.Child("settings.cfg").WriteString("locale=en\n"),
+        "Use the English UI for file-command text assertions");
   const auto root = data.Child("Project");
   const auto document = root.Child("notes.txt");
   Check(root.CreateDirectories() && document.WriteString("sample"), "Create the project file for command routing");

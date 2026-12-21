@@ -3,6 +3,7 @@
 #include "../plugin-sdk/freeide_settings_ui.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <ranges>
@@ -28,6 +29,21 @@ namespace {
 constexpr auto settings_file = "settings.cfg";
 constexpr auto staged_settings_file = "settings.cfg.tmp";
 constexpr std::string_view shortcut_prefix = "shortcut.";
+
+struct InterfaceLanguage {
+  const char* tag;
+  const char* name;
+};
+
+constexpr std::array interface_languages{
+    InterfaceLanguage{"zh", "中文"},
+    InterfaceLanguage{"en", "English"},
+};
+
+std::size_t LanguageIndex(std::string_view tag) {
+  const auto it = std::ranges::find(interface_languages, tag, &InterfaceLanguage::tag);
+  return it == interface_languages.end() ? 0 : static_cast<std::size_t>(it - interface_languages.begin());
+}
 
 constexpr std::size_t max_syntax_size = 256 * 1024;
 constexpr std::size_t max_syntax_count = 24;
@@ -183,7 +199,9 @@ FolioSettings LoadSettings(const std::optional<File>& directory) {
     }
     const auto key = line.substr(0, separator);
     const auto value = line.substr(separator + 1);
-    if (key == "theme") {
+    if (key == "locale") {
+      settings.locale = interface_languages[LanguageIndex(value)].tag;
+    } else if (key == "theme") {
       // The plugin catalog loads asynchronously, after preferences are read.
       const auto colon = value.find(':');
       const auto valid_part = [](std::string_view part) {
@@ -225,7 +243,7 @@ FolioSettings LoadSettings(const std::optional<File>& directory) {
 }
 
 std::string SerializeSettings(const FolioSettings& settings) {
-  auto content = "theme=" + settings.theme + "\ntext_size=" + std::to_string(settings.editor.text_size) + "\n";
+  auto content = "locale=" + settings.locale + "\ntheme=" + settings.theme + "\ntext_size=" + std::to_string(settings.editor.text_size) + "\n";
   if (settings.ui_font_percent != 100) content += "ui_font_percent=" + std::to_string(settings.ui_font_percent) + "\n";
   if (!settings.editor.code_font.empty()) content += "code_font=" + settings.editor.code_font + "\n";
   if (settings.editor.use_system_code_font) content += "use_system_code_font=1\n";
@@ -636,6 +654,7 @@ void SettingsStore::RemoveSyntax(std::string_view name) {
 }
 
 void SettingsStore::Set(FolioSettings value) {
+  value.locale = interface_languages[LanguageIndex(value.locale)].tag;
   NormalizeStatusBar(value.status_bar);
   NormalizeTerminal(value.terminal);
   if (value == value_.Get() && !save_failed_.Get()) {
@@ -677,6 +696,16 @@ View SettingsAppearance() {
   const auto& theme = UseTheme();
   const auto& settings = store->Get();
   return Column{
+    pref::SettingRow(SectionLabel(l10n::language, theme),
+        Select(interface_languages, LanguageIndex(settings.locale), [](const InterfaceLanguage& language) {
+          return Text(language.name, TextRole::Label).Key(language.tag);
+        }).OnChanged([store](std::size_t index) {
+          auto next = store->Get();
+          next.locale = interface_languages.at(index).tag;
+          store->Set(std::move(next));
+        }).With(Frame{.width = 144.0F}, Semantics{.label = l10n::language, .identifier = "application-language"})
+          .Key("application-language")),
+    Divider(),
     pref::IntegerSlider("ui-font-slider", l10n::ui_font_scale, settings.ui_font_percent,
         {ui_font_percent_min, ui_font_percent_max, ui_font_percent_step}, [store](int value) {
           auto next = store->Get();
@@ -809,9 +838,11 @@ View SettingsStatusBar() {
 View SettingsDialog(DialogContext context, std::vector<NavigationPage> extra_pages, std::string initial_page) {
   const auto& theme = UseTheme();
   const auto store = UseService<SettingsStore>();
+  std::vector<StringVariant> appearance_keywords{l10n::language, l10n::light, l10n::dark, l10n::follow_system,
+                                                 l10n::ui_font_scale, l10n::settings_theme_keyword, "theme"};
+  for (const auto& language : interface_languages) appearance_keywords.emplace_back(language.name);
   std::vector<NavigationPage> pages{
-    {"appearance-options", l10n::appearance,
-      {l10n::light, l10n::dark, l10n::follow_system, l10n::ui_font_scale, l10n::settings_theme_keyword, "theme"},
+    {"appearance-options", l10n::appearance, std::move(appearance_keywords),
       [](DialogContext) { return SettingsAppearance(); }, false, app::images::appearance},
     {"editor-options", l10n::editor, {l10n::text_size, l10n::code_font, l10n::code_font_family,
       l10n::code_font_bundled, l10n::code_font_reset, l10n::settings_editor_size_keyword},

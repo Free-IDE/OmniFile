@@ -18,6 +18,7 @@
 #include "../src/source_save.h"
 #include "../src/web_url.h"
 #include "../src/workbench.h"
+#include "../src/settings.h"
 #include "../plugin-sdk/freeide_top_bar.h"
 #include "../src/workspace_store.h"
 #include "folio_test_resources.h"
@@ -30,6 +31,15 @@ using folio::test::PackageResources;
 View App();
 
 namespace {
+
+// These fixtures exercise English menu names and keyboard search terms.
+void InstallEnglishWorkbench(WindowContext& context) {
+  const auto store = UseService<folio::SettingsStore>();
+  auto preferences = store->Get();
+  preferences.locale = "en";
+  store->Set(std::move(preferences));
+  folio::InstallWorkbench(context);
+}
 
 void Check(bool condition, const char* message) {
   if (!condition) {
@@ -400,7 +410,7 @@ void WorkspaceRestoreFlow(const File& directory, const char* package_path) {
         }
         InstallFolioWithWorkspace(context, std::move(store));
       }},
-      .window_hooks = {InstallWorkbench},
+      .window_hooks = {InstallEnglishWorkbench},
   });
   const auto options = UiTestOptions{.viewport = {360, 640},
                                      .resource_provider = std::make_shared<PackageResources>(package_path)};
@@ -484,7 +494,7 @@ void LoadingDocumentFlow(const File& directory, const char* package_path) {
                     .recent = {{"open-log", document.Name(), {document.Path(), true}, RecentKind::File}}});
         InstallFolioWithWorkspace(context, std::move(store));
       }},
-      .window_hooks = {InstallWorkbench}});
+      .window_hooks = {InstallEnglishWorkbench}});
   UiTest ui(app, {.viewport = {1120, 780},
       .resource_provider = std::make_shared<PackageResources>(package_path)});
   const auto recent = ui.Find(UiSelector::Key("open-log"));
@@ -522,7 +532,7 @@ void ExternalHistoryFlow(const File& directory, const char* package_path) {
         }
         InstallFolioWithWorkspace(context, std::move(store), directory);
       }},
-      .window_hooks = {InstallWorkbench}});
+      .window_hooks = {InstallEnglishWorkbench}});
   const auto options = UiTestOptions{.viewport = {360, 640},
       .resource_provider = std::make_shared<PackageResources>(package_path)};
   const auto tap = [](UiTest& ui, const SemanticNode& node) {
@@ -606,7 +616,7 @@ void FileTreeHorizontalScroll(const File& directory, const char* package_path) {
                     .recent = {{"deep-project", project.Name(), {project.Path(), true}, RecentKind::Folder}}});
         InstallFolioWithWorkspace(context, std::move(store));
       }},
-      .window_hooks = {InstallWorkbench}});
+      .window_hooks = {InstallEnglishWorkbench}});
   const auto tree_key = UiSelector::Key("file-tree-viewport");
   for (const auto size : {Size{360, 940}, Size{880, 820}}) {
     UiTest ui(app, {.viewport = size, .resource_provider = std::make_shared<PackageResources>(package_path)});
@@ -741,7 +751,7 @@ void TopBarFlow(const char* package_path) {
                             [commands](ApplicationContext& context) {
                               context.Provide(std::make_shared<TopBar>(TopBar{commands}));
                             }},
-                         .window_hooks = {folio::InstallWorkbench}});
+                         .window_hooks = {InstallEnglishWorkbench}});
   UiTest ui(app, {.viewport = {1200, 640}, .resource_provider = std::make_shared<PackageResources>(package_path)});
   Check(ui.Find(UiSelector::Key("file-menu")).Exists() && !ui.Find(UiSelector::Key("top-more")).Exists(),
         "The wide title bar fits all menu groups and actions");
@@ -762,7 +772,7 @@ void TopBarFlow(const char* package_path) {
 
 void SourceEditorFlow(const char* package_path) {
   const Application app(App, {.show_debug_overlay = false, .application_hooks = {folio::InstallFolio},
-                              .window_hooks = {folio::InstallWorkbench}});
+                              .window_hooks = {InstallEnglishWorkbench}});
   UiTest ui(app, {.viewport = {880, 640}, .resource_provider = std::make_shared<PackageResources>(package_path)});
 #if defined(__APPLE__)
   const KeyModifiers primary{.meta = true};
@@ -800,7 +810,7 @@ void SourceEditorFlow(const char* package_path) {
 
 void FindReplaceFlow(const char* package_path, Size viewport) {
   const Application app(App, {.show_debug_overlay = false, .application_hooks = {folio::InstallFolio},
-                              .window_hooks = {folio::InstallWorkbench}});
+                              .window_hooks = {InstallEnglishWorkbench}});
   UiTest ui(app, {.viewport = viewport, .resource_provider = std::make_shared<PackageResources>(package_path)});
 #if defined(__APPLE__)
   const KeyModifiers primary{.meta = true};
@@ -955,7 +965,7 @@ void PaletteFlow(const char* package_path) {
   const Application app(App, {
       .show_debug_overlay = false,
       .application_hooks = {folio::InstallFolio},
-      .window_hooks = {folio::InstallWorkbench},
+      .window_hooks = {InstallEnglishWorkbench},
   });
   UiTest ui(app, {.viewport = {880, 640}, .resource_provider = std::make_shared<PackageResources>(package_path)});
 #if defined(__APPLE__)

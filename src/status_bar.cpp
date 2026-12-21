@@ -1,4 +1,5 @@
 #include "status_bar.h"
+#include "app_resources.h"
 #include "labels.h"
 #include "settings.h"
 #include <algorithm>
@@ -8,6 +9,7 @@
 namespace folio {
 namespace {
 using namespace huxerui;
+namespace l10n = app::strings;
 void Place(const std::shared_ptr<SettingsStore>& store, const std::string& id, const std::string& side) {
   auto value = store->Get();
   if (side.empty()) value.status_bar.positions.erase(id);
@@ -16,10 +18,10 @@ void Place(const std::shared_ptr<SettingsStore>& store, const std::string& id, c
 }
 std::vector<MenuEntry> ItemOptions(const StatusBarEntry& item, const std::shared_ptr<SettingsStore>& settings) {
   return {
-    MenuItem("Move to left", [=] { Place(settings, item.id, "left"); }),
-    MenuItem("Move to right", [=] { Place(settings, item.id, "right"); }),
-    MenuItem("Hide", [=] { Place(settings, item.id, "hidden"); }),
-    MenuItem("Restore default position", [=] { Place(settings, item.id, ""); }),
+    MenuItem(l10n::status_move_left, [=] { Place(settings, item.id, "left"); }),
+    MenuItem(l10n::status_move_right, [=] { Place(settings, item.id, "right"); }),
+    MenuItem(l10n::status_hide, [=] { Place(settings, item.id, "hidden"); }),
+    MenuItem(l10n::status_restore, [=] { Place(settings, item.id, ""); }),
   };
 }
 std::vector<MenuEntry> ItemActions(const StatusBarEntry& item) {
@@ -52,30 +54,29 @@ View ServiceSpinner() {
       Frame{.width=11.0F}, Semantics{.hidden=true}).Key("service-spinner");
 }
 
-const char* ServiceLabel(StatusService::Phase phase, bool zh) {
+StringResource ServiceLabel(StatusService::Phase phase) {
   using Phase = StatusService::Phase;
   switch (phase) {
-    case Phase::Loading: return zh ? "加载中" : "Loading";
-    case Phase::Running: return zh ? "运行中" : "Running";
-    case Phase::Failed: return zh ? "服务异常" : "Failed";
-    case Phase::Stopped: return zh ? "已停止" : "Stopped";
+    case Phase::Loading: return l10n::lsp_loading;
+    case Phase::Running: return l10n::lsp_running;
+    case Phase::Failed: return l10n::lsp_failed;
+    case Phase::Stopped: return l10n::lsp_stopped;
   }
-  return "";
+  return l10n::lsp_stopped;
 }
 
 [[huxerui::composable]]
 View ServicePanel(StatusBarEntry item) {
   const auto& theme = UseTheme();
   const auto& colors = theme.colors;
-  const bool zh = UseEnvironment<Locale>().LanguageTag().starts_with("zh");
   const auto& service = item.service->Get();
   using Phase = StatusService::Phase;
   const bool loading = service.phase == Phase::Loading;
   const bool running = service.phase == Phase::Running;
   const bool failed = service.phase == Phase::Failed;
   const bool active = running || loading;
-  const auto label = ServiceLabel(service.phase,zh);
-  const auto action = active ? (zh ? "停止" : "Stop") : failed ? (zh ? "重试" : "Retry") : (zh ? "启动" : "Start");
+  const auto label = ServiceLabel(service.phase);
+  const auto action = active ? l10n::lsp_stop : failed ? l10n::retry : l10n::lsp_start;
   const auto dot = loading ? Color::Rgb(225, 157, 35) :
       running ? Color::Rgb(32, 172, 99) : Color::Rgb(222, 72, 72);
   auto style = ButtonStyle::Default();
@@ -83,7 +84,7 @@ View ServicePanel(StatusBarEntry item) {
   style.background = colors.surface_container_high;
   style.label_style.foreground = colors.primary;
   return Column{
-    Text(zh ? "语言服务器" : "Language servers", TextRole::Label)
+    Text(l10n::lsp_servers, TextRole::Label)
         .With(FontSize(12.0F), Foreground(colors.on_surface_variant)),
     Divider(),
     Row{
@@ -121,8 +122,7 @@ View StatusItemView(StatusBarEntry item, std::shared_ptr<SettingsStore> settings
   Semantics semantics{.role=SemanticRole::Button,.label=item.text,.identifier="status-"+item.id};
   if (item.service) {
     const auto& service = item.service->Get();
-    const bool zh = UseEnvironment<Locale>().LanguageTag().starts_with("zh");
-    semantics.value = service.name + " · " + ServiceLabel(service.phase,zh);
+    semantics.value = service.name + " · " + UseString(ServiceLabel(service.phase));
     semantics.hint = service.detail.empty() ? item.tooltip : service.detail;
     if (service.phase == StatusService::Phase::Loading) content.Add(ServiceSpinner());
   }
@@ -156,8 +156,8 @@ View StatusGroup(std::vector<StatusBarEntry> items, int limit, bool right, std::
     children.Add(Text("⋯ " + std::to_string(items.size()-visible), TextRole::Label)
       .With(FontSize(11.0F), Padding(EdgeInsets::Symmetric(7.0F,3.0F)),anchor,
             Focusable{}, UseTheme().interactions.indication,
-            Tooltip("More status items"), PointerCursor(PointerCursorKind::Hand),
-            Semantics{.role=SemanticRole::Button,.label="More status items"})
+            Tooltip(l10n::status_more), PointerCursor(PointerCursorKind::Hand),
+            Semantics{.role=SemanticRole::Button,.label=l10n::status_more})
       .OnClick([=] {
         std::vector<MenuEntry> entries;
         for (std::size_t i=visible;i<items.size();++i) {
@@ -172,7 +172,7 @@ View StatusGroup(std::vector<StatusBarEntry> items, int limit, bool right, std::
             else entries.emplace_back(MenuItem(item.text,ItemActions(item)).Enabled(item.enabled));
           } else if (item.icon) entries.emplace_back(MenuItem(*item.icon,item.text,invoke).Enabled(item.enabled));
           else entries.emplace_back(MenuItem(item.text,invoke).Enabled(item.enabled));
-          entries.emplace_back(MenuItem("Configure " + item.text, ItemOptions(item,settings)));
+          entries.emplace_back(MenuItem(StringVariant::Format(l10n::status_configure, item.text), ItemOptions(item,settings)));
         }
         menu.Show(anchor,std::move(entries));
       }).Key(right ? "status-more-right" : "status-more-left"));
@@ -215,11 +215,11 @@ huxerui::View EditorStatusBar(std::vector<StatusBarEntry> entries, std::string m
             (side ? value.status_bar.right_limit : value.status_bar.left_limit)=count;
             settings->Set(std::move(value));
           }).Checked((side ? preferences.right_limit : preferences.left_limit)==count));
-          entries.emplace_back(MenuItem(side ? "Right visible count" : "Left visible count",std::move(counts)));
+          entries.emplace_back(MenuItem(side ? l10n::status_right_count : l10n::status_left_count,std::move(counts)));
         }
         for (const auto& item : configure_entries)
-          entries.emplace_back(MenuItem("Configure " + item.text, ItemOptions(item,settings)));
-        entries.emplace_back(MenuItem("Restore all positions",[=]{auto value=settings->Get();value.status_bar.positions.clear();settings->Set(std::move(value));}));
+          entries.emplace_back(MenuItem(StringVariant::Format(l10n::status_configure, item.text), ItemOptions(item,settings)));
+        entries.emplace_back(MenuItem(l10n::status_reset_all,[=]{auto value=settings->Get();value.status_bar.positions.clear();settings->Set(std::move(value));}));
         menu.ShowAt(point,std::move(entries));
       }),
   }.Key("editor-status-bar");

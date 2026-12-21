@@ -494,13 +494,15 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     if (editor.GotoPosition(target->start)) editor.SetSelection(*target);
     options.focus.RequestFocus();
   }, target, ready.Get(), options.active, navigation, editor);
+  const auto language_tip = UseString(l10n::status_language);
+  const auto position_tip = UseString(l10n::status_cursor);
   Lifecycle([=] {
     auto read = std::make_shared<EditorStatusSource::Read>([=] {
       const auto position = cursor.Get();
       std::vector<StatusBarEntry> items{
-          {.id = "freeide.language", .text = id, .tooltip = "File format / language", .right = true},
+          {.id = "freeide.language", .text = id, .tooltip = language_tip, .right = true},
           {.id = "freeide.position", .text = std::to_string(position.line + 1) + ":" + std::to_string(position.column + 1),
-           .tooltip = "Line : column", .right = true},
+           .tooltip = position_tip, .right = true},
       };
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
       if (const auto instance = mount.Get()) {
@@ -513,7 +515,7 @@ View SourceEditorPane(ce::EditorController editor, SourceEditorOptions options) 
     return [source, read] {
       if (source && source->reader.Get() == read) source->reader = nullptr;
     };
-  }, source, id);
+  }, source, id, language_tip, position_tip);
   const bool can_undo = editor.CanUndo();
   const bool can_redo = editor.CanRedo();
   const bool editable = options.available && !options.read_only;
@@ -620,7 +622,9 @@ View App() {
 #endif
   // The application root receives keys even when no child control owns focus.
   return Stack {
-    Theme(folio::FolioTheme(settings->CurrentTheme(UseSystemThemeBrightness()), settings->Get().ui_font_percent), std::move(workbench)),
+    ProvideEnvironment(Locale::FromLanguageTag(settings->Get().locale),
+        Theme(folio::FolioTheme(settings->CurrentTheme(UseSystemThemeBrightness()), settings->Get().ui_font_percent),
+              std::move(workbench))),
   }.On<ViewEvents::KeyIntercept>([=](const KeyEvent& event) {
 #ifdef FREEIDE_HAS_DESKTOP_PLUGINS
     if (event.key == Key::R && event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta &&

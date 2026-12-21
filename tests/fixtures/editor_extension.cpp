@@ -1,3 +1,4 @@
+#include "fixture_ui_resources.h"
 #include <freeide_command.h>
 #include <freeide_theme.h>
 #include <freeide_i18n.h>
@@ -117,7 +118,7 @@ public:
     Record(context_, "settings-content");
     const auto value = value_;
     const auto applied = applied_;
-    return Scope([value, applied] {
+    return Scope([this, value, applied] {
       namespace ui = fp::settings;
       Views controls;
       controls.Add(ui::TextInput("fixture-settings-field", "Type preference", "", value));
@@ -125,8 +126,10 @@ public:
           ui::ApplyText("Apply preference", value,
               [](const std::string& text) { return !text.empty() && text.size() <= 32; },
               [applied](std::string text) { applied = std::move(text); }).Key("fixture-apply")));
-      const auto& strings = UseEnvironment<fp::I18n>();
-      return ui::Section(strings.Translate("heading", "Missing translation"), UseTheme(), std::move(controls));
+      auto config = context_.Resources().Configuration();
+      config.locale = UseEnvironment<Locale>();
+      const auto title = context_.Resources().GetString(fixture_ui::strings::heading, config);
+      return ui::Section(title, UseTheme(), std::move(controls));
     });
   }
 private:

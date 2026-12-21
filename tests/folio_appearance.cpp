@@ -180,6 +180,56 @@ View SettingsFixture() {
   return Theme(FolioTheme(ResolveTheme(settings.theme, brightness), settings.ui_font_percent), SettingsLauncher());
 }
 
+[[huxerui::composable]]
+View LanguageSettingsFixture() {
+  const auto locale = Locale::FromLanguageTag(UseService<SettingsStore>()->Get().locale);
+  return ProvideEnvironment(locale, SettingsFixture());
+}
+
+void LanguageSelectionFlow(Size viewport, const std::shared_ptr<PlatformResources>& resources) {
+  std::shared_ptr<SettingsStore> store;
+  const Application app(LanguageSettingsFixture, {.show_debug_overlay = false,
+      .application_hooks = {[&](ApplicationContext& context) {
+        store = std::make_shared<SettingsStore>(std::nullopt);
+        context.Provide(store);
+      }}});
+  UiTest ui(app, {.viewport = viewport, .resource_provider = resources});
+  Check(store->Get().locale == "zh", "Chinese is the initial interface language");
+  ui.Find(UiSelector::Text("Open settings")).Tap();
+  ui.PumpAndSettle();
+  const auto picker = ui.Find(UiSelector::Key("application-language"));
+  Check(picker.Exists() && ui.Find(UiSelector::Text("外观")).Exists() && !ui.Find(UiSelector::Text("English")).Exists(),
+        "The closed language picker only shows the selected language");
+  const auto check_row = [&](const char* label, const char* scale) {
+    const auto title = ui.Find(UiSelector::Text(label)).One().bounds;
+    const auto field = picker.One().bounds;
+    const auto search = ui.Find(UiSelector::Key("navigation-search-field")).One().bounds;
+    if (!IsMobilePlatform()) {
+      Check(std::abs(search.height - field.height) < 1.0F, "Desktop dropdown matches the settings search height");
+    }
+    const auto heading = ui.Find(UiSelector::Text(scale)).One().bounds;
+    const auto percent = ui.Find(UiSelector::Text("100%")).One().bounds;
+    Check(title.x + title.width <= field.x && std::abs(Center(title).y - Center(field).y) < 1.0F &&
+              std::abs(title.x - heading.x) < 1.0F &&
+              std::abs(field.x + field.width - percent.x - percent.width) < 1.0F,
+          "Language label and dropdown share a row aligned with the font scale setting");
+  };
+  check_row("语言", "界面字体倍率");
+  picker.Tap();
+  ui.PumpAndSettle();
+  ui.Find(UiSelector::Text("English")).Tap();
+  ui.PumpAndSettle();
+  Check(store->Get().locale == "en" && ui.Find(UiSelector::Text("Appearance")).Exists(),
+        "English selection updates the settings immediately");
+  check_row("Language", "UI font scale");
+  picker.Tap();
+  ui.PumpAndSettle();
+  ui.Find(UiSelector::Text("中文")).Tap();
+  ui.PumpAndSettle();
+  Check(store->Get().locale == "zh" && ui.Find(UiSelector::Text("外观")).Exists(),
+        "Chinese selection updates the settings immediately");
+}
+
 void UiFontScaleFlow(const File& directory, const std::shared_ptr<PlatformResources>& resources) {
   std::shared_ptr<SettingsStore> store;
   const Application app(SettingsFixture, {.show_debug_overlay = false,
@@ -462,7 +512,7 @@ void SettingsFlow(Size viewport, std::optional<File> directory, bool compact,
     ui.PumpUntil([&] {
       std::this_thread::sleep_for(2ms);
       const auto stored = directory->Child("settings.cfg").ReadString();
-      return stored.Succeeded() && stored.Value() == "theme=ember\ntext_size=19\n";
+      return stored.Succeeded() && stored.Value() == "locale=zh\ntheme=ember\ntext_size=19\n";
     });
   }
 }
@@ -561,7 +611,7 @@ void TerminalSettingsPersistence(const File& directory) {
         defaults.terminal = TerminalPreferences::Default();
         reset.Set(defaults);
         const auto saved = directory.Child("settings.cfg").ReadString();
-        Check(saved.Succeeded() && saved.Value() == "theme=lilac\ntext_size=14\n",
+        Check(saved.Succeeded() && saved.Value() == "locale=zh\ntheme=lilac\ntext_size=14\n",
               "Default terminal preferences are omitted to preserve legacy serialization");
       }},
   });
@@ -616,7 +666,7 @@ void CheckLoaded(const File& directory, FolioSettings expected) {
 
 #if !defined(__EMSCRIPTEN__)
 FolioSettings SettingsBeforeQuit() {
-  return {.theme = "lilac", .editor = {.text_size = 14},
+  return {.theme = "lilac", .locale = "en", .editor = {.text_size = 14},
           .shortcuts = {{"folio.find", {{Key::G, {.control = true}}}}}};
 }
 
@@ -783,7 +833,7 @@ void ShortcutSettingsFlow(const File& directory, bool restore, const std::shared
     Check(by_id("shortcut-folio.find").One().label != "Find in document, Unassigned",
           "Restore all brings back the default shortcuts");
   }
-  const std::string preferences = "theme=ember\ntext_size=19\n";
+  const std::string preferences = "locale=zh\ntheme=ember\ntext_size=19\n";
   ui.PumpUntil([&] {
     std::this_thread::sleep_for(2ms);
     const auto saved = directory.Child("settings.cfg").ReadString();
@@ -1106,6 +1156,7 @@ int main(int argc, char** argv) {
   try {
     Check(argc == 2, "The Folio resource package path is required");
     const auto resources = std::make_shared<folio::test::PackageResources>(argv[1]);
+    Check(FolioSettings{}.locale == "zh", "Chinese is the default interface language");
     SourceHighlighting();
     PresetContrast();
     TitleAndStatus({1050.0F, 640.0F});
@@ -1115,6 +1166,8 @@ int main(int argc, char** argv) {
     PluginBrowserLayout(resources);
     ProjectPanelLayout(resources);
     BottomPanelLayout(resources);
+    LanguageSelectionFlow({900, 640}, resources);
+    LanguageSelectionFlow({360, 600}, resources);
     ShortcutChanges();
     const auto legacy = directory.Child("legacy");
     Check(legacy.CreateDirectories() &&

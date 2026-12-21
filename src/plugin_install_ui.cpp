@@ -134,13 +134,12 @@ bool MatchesPlugin(const InstalledPluginEntry& entry, const std::string& query) 
       std::ranges::any_of(entry.extensions, [&](const auto& point) { return point.find(query) != std::string::npos; });
 }
 
-StringVariant PluginSubtitle(const InstalledPluginEntry& entry, const Resources& resources) {
+StringVariant PluginSubtitle(const InstalledPluginEntry& entry, const std::string& state_label) {
   if (entry.configure) return l10n::lsp_builtin;
-  return StringVariant::Format(l10n::plugins_list_subtitle, entry.version,
-      resources.GetString(entry.enabled ? l10n::plugins_state_enabled : l10n::plugins_state_disabled));
+  return StringVariant::Format(l10n::plugins_list_subtitle, entry.version, state_label);
 }
 
-View PluginListItem(const InstalledPluginEntry& entry, bool selected, const ThemeSpec& theme, const Resources& resources,
+View PluginListItem(const InstalledPluginEntry& entry, bool selected, const ThemeSpec& theme, const std::string& state_label,
                     std::function<void()> select) {
   const auto& colors = theme.colors;
   const auto foreground = selected ? colors.on_primary_container : colors.on_surface;
@@ -148,7 +147,7 @@ View PluginListItem(const InstalledPluginEntry& entry, bool selected, const Them
       Image(app::images::extensions).Tint(foreground)
           .With(Frame{.width = 20.0F, .height = 20.0F}, Semantics{.hidden = true}),
       Column{EllipsizedLabel(entry.id, foreground),
-             Text(PluginSubtitle(entry, resources), TextRole::Label)
+             Text(PluginSubtitle(entry, state_label), TextRole::Label)
                  .LineLimit(1).Overflow(TextOverflow::Ellipsis).With(Foreground(foreground))}
           .With(Grow(), Spacing(3.0F), CrossAlign(CrossAxisAlignment::Stretch)),
   }.With(Frame{.min_height = 48.0F}, Padding(EdgeInsets::Symmetric(9.0F, 6.0F)), Spacing(8.0F),
@@ -160,12 +159,12 @@ View PluginListItem(const InstalledPluginEntry& entry, bool selected, const Them
       .OnClick(std::move(select)).Key(entry.id);
 }
 
-View PluginDetails(const InstalledPluginEntry& entry, bool busy, const ThemeSpec& theme, const Resources& resources) {
+View PluginDetails(const InstalledPluginEntry& entry, bool busy, const ThemeSpec& theme, const std::string& state_label) {
   return Column{
       Text(entry.id).Style(TextStyle{Font::FromFamily(theme.typography.family, theme.typography.body_medium)
           .WithWeight(FontWeight::SemiBold), theme.colors.on_surface})
           .LineLimit(2).Overflow(TextOverflow::Ellipsis).With(Tooltip(entry.id)),
-      Text(PluginSubtitle(entry, resources), TextRole::Label)
+      Text(PluginSubtitle(entry, state_label), TextRole::Label)
           .With(Foreground(theme.colors.on_surface_variant)),
       entry.configure ? View(Button(l10n::lsp_settings).OnClick(entry.configure).With(DialogActionFrame())) :
       View(Flow{Button(entry.enabled ? l10n::plugins_disable : l10n::plugins_enable)
@@ -183,7 +182,11 @@ View PluginDetails(const InstalledPluginEntry& entry, bool busy, const ThemeSpec
 [[huxerui::composable]]
 View PluginManagerPage(std::vector<InstalledPluginEntry> entries, View status, View import_action, bool busy) {
   const auto& theme = UseTheme();
-  const auto resources = UseService<Resources>();
+  const auto enabled_label = UseString(l10n::plugins_state_enabled);
+  const auto disabled_label = UseString(l10n::plugins_state_disabled);
+  const auto state_label = [&](const InstalledPluginEntry& entry) -> const std::string& {
+    return entry.enabled ? enabled_label : disabled_label;
+  };
   const auto query = UseState(TextEditingValue{});
   const auto selected_id = UseState(std::string{});
   const auto show_details = UseState(false);
@@ -197,7 +200,8 @@ View PluginManagerPage(std::vector<InstalledPluginEntry> entries, View status, V
   const bool detail_visible = selected && (wide || show_details.Get());
   Views rows;
   for (const auto& entry : matches) {
-    rows.Add(PluginListItem(entry, selected == &entry, theme, *resources, [selected_id, show_details, id = entry.id] {
+    rows.Add(PluginListItem(entry, selected == &entry, theme, state_label(entry),
+        [selected_id, show_details, id = entry.id] {
       selected_id = id;
       show_details = true;
     }));
@@ -217,7 +221,7 @@ View PluginManagerPage(std::vector<InstalledPluginEntry> entries, View status, V
   auto details = Column{
       !wide && detail_visible ? View(Button(l10n::plugins_back_to_list)
           .OnClick([show_details] { show_details = false; }).With(DialogActionFrame()).Key("plugin-back")) : View{},
-      scroll_area(Column{status, detail_visible ? PluginDetails(*selected, busy, theme, *resources) : View{}}
+      scroll_area(Column{status, detail_visible ? PluginDetails(*selected, busy, theme, state_label(*selected)) : View{}}
           .With(Spacing(12.0F), Padding(EdgeInsets{.right = 6.0F}), CrossAlign(CrossAxisAlignment::Stretch))),
   }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Stretch));
   View browser;

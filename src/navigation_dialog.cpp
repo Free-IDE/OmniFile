@@ -30,6 +30,13 @@ View SettingsControls(View panel, const ThemeSpec& theme) {
   button.padding = EdgeInsets::Symmetric(10.0F, 4.0F);
   button.corner_radii = CornerRadii{theme.shapes.extra_small};
 
+  auto select = UseEnvironment<SelectStyle>();
+  select.minimum_height = desktop::TabStrip(theme) + 2.0F;
+  select.minimum_item_height = desktop::TabStrip(theme);
+  select.trigger_padding = select.item_padding = EdgeInsets::Symmetric(8.0F, 4.0F);
+  select.indicator_size = desktop::file_icon;
+  select.corner_radii = CornerRadii{theme.shapes.extra_small};
+
   auto slider = UseEnvironment<SliderStyle>();
   slider.height = desktop::button;
   slider.track_height = 5.0F;
@@ -48,6 +55,7 @@ View SettingsControls(View panel, const ThemeSpec& theme) {
   Environment controls;
   controls.Set(field);
   controls.Set(button);
+  controls.Set(select);
   controls.Set(slider);
   controls.Set(toggle);
   return ProvideEnvironment(std::move(controls), std::move(panel));
@@ -86,6 +94,8 @@ View NavigationDialog(DialogContext context, StringVariant title, std::vector<Na
   const auto& theme = UseTheme();
   const auto& colors = theme.colors;
   const auto resources = UseService<Resources>();
+  auto configuration = resources->Configuration();
+  configuration.locale = UseEnvironment<Locale>();
   const auto selected = UseState(std::move(initial_page));
   const auto query = UseState(TextEditingValue{});
   const bool compact = UseViewportClass() == ViewportClass::Compact;
@@ -94,10 +104,10 @@ View NavigationDialog(DialogContext context, StringVariant title, std::vector<Na
   std::vector<std::size_t> matches;
   for (std::size_t i = 0; i < pages.size(); ++i) {
     const auto& page = pages[i];
-    if (Fold(resources->GetString(page.title)).find(search) != std::string::npos ||
+    if (Fold(resources->GetString(page.title, configuration)).find(search) != std::string::npos ||
         Fold(page.id).find(search) != std::string::npos ||
         std::ranges::any_of(page.keywords, [&](const auto& keyword) {
-          return Fold(resources->GetString(keyword)).find(search) != std::string::npos;
+          return Fold(resources->GetString(keyword, configuration)).find(search) != std::string::npos;
         })) matches.push_back(i);
   }
   // Filtering must not instantiate a matched plugin or discard a draft on the current page.

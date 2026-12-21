@@ -12,12 +12,15 @@ get_target_property(freeide_pluginkit_headers HuxerUI::PluginKit INTERFACE_INCLU
 target_include_directories(freeide_editor_test_fixture PRIVATE ${freeide_pluginkit_headers})
 target_link_libraries(freeide_editor_test_fixture PRIVATE HuxerUI::huxerui)
 _hpk_set_abi(freeide_editor_test_fixture)
+huxerui_add_resources(freeide_editor_test_fixture ROOT ../fixtures/resources NAMESPACE fixture_ui)
+get_target_property(fixture_resources freeide_editor_test_fixture HUXERUI_RESOURCE_PACKAGE)
 
 set(freeide_fixture_package "${CMAKE_CURRENT_BINARY_DIR}/fixture-package/$<CONFIG>")
 add_custom_target(freeide_editor_test_fixture_package
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${freeide_fixture_package}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:freeide_editor_test_fixture>"
         "${freeide_fixture_package}/plugin.so"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${fixture_resources}" "${freeide_fixture_package}/resources"
     DEPENDS freeide_editor_test_fixture
     VERBATIM)
 
